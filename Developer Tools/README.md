@@ -1,0 +1,60 @@
+# Developer tools
+
+Programs and scripts that help with working on Astra. None of them are needed to use it. `./Build.ps1` builds the programs together with everything else; they are in `Build/Release`. What the tools write goes to the `Artifacts` folder, which Git ignores.
+
+## Try something
+
+`AstraCompile` turns a Luau script into bytecode, with an optimization level and a debug level from 0 to 2:
+
+```powershell
+./Build/Release/AstraCompile.exe Examples/CaptureLifetimes.luau Test.luac 1 2
+./Build/Release/astra.exe Test.luac
+./Build/Release/astra.exe Test.luac --disassemble
+```
+
+## Check many files
+
+`AstraCorpus` decompiles every file of a folder, compiles the results again, and compares them with the originals. It also counts things that make code hard to read, such as `Value12`:
+
+```powershell
+./Build/Release/AstraCorpus.exe MyBytecodeFolder --out Artifacts/Corpus
+```
+
+## Measure
+
+`AstraBenchmark` measures how long a file takes. `CompareBuilds.ps1` compares two versions of Astra: is the output the same, which one is faster, and how much memory do they use?
+
+```powershell
+./Build/Release/AstraBenchmark.exe Test.luac 100
+./Build/Release/AstraBenchmark.exe Test.luac --batch
+& "./Developer Tools/CompareBuilds.ps1" -OldBuild C:/OldAstra/Build/Release -Inputs Test.luac
+```
+
+## Compare with the original bytecode
+
+The [Parity](Parity/README.md) folder checks, for every release of Luau, how often the output compiles back to exactly the same bytecode.
+
+## Check inside of Roblox
+
+Start Astra and run `Decompile.luau` before using these in an executor. None of them run the scripts of the game.
+
+| File in `Roblox Checks` | What it does |
+| --- | --- |
+| `AuditScripts.luau` | Decompiles every client script of a game and checks that the results compile |
+| `TestOptions.luau` | Tries many different options on a few scripts |
+| `ExportCameraModule.luau` | Saves the bytecode of a long script to test with |
+| `PrepareRobloxTest.ps1` | Makes `Artifacts/RobloxTest.luau`, which compares an example with its decompiled version |
+
+## Make a release
+
+1. Change the version in `CMakeLists.txt`.
+2. Run `./Build.ps1 -Test`.
+3. Run the packaging script. It needs Python for making `Decompile.luau` smaller:
+
+```powershell
+& "./Developer Tools/Packaging/PackageRelease.ps1"
+```
+
+The ZIP file is `Artifacts/Releases/v<version>/Astra-v<version>.zip`. It contains `astra.exe`, `Start.bat`, `Tools.bat`, `AstraTools.ps1`, and `Decompile.luau`.
+
+If you change the logo in `Site/Assets/astra.svg`, run `Packaging/MakeIcon.ps1` to update the icon of the program.

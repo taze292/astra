@@ -1,0 +1,75 @@
+#pragma once
+
+#include "AnalysisBudget.hpp"
+#include "Bytecode.hpp"
+#include "ExportGraph.hpp"
+
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace Astra
+{
+inline constexpr unsigned None = std::numeric_limits<unsigned>::max();
+
+struct SymbolTraits
+{
+    bool MustKeep = false;
+    bool IsParameter = false;
+    bool IsBoxed = false;
+    bool KeepSpelling = false;
+    bool IsDebugName = false;
+};
+
+struct Symbol : SymbolTraits
+{
+    std::string Name;
+    std::string OriginalName;
+    std::string TypeName;
+    unsigned Owner = 0;
+
+    bool IsShared = false;
+    bool IsCaptured = false;
+    bool IsSelf = false;
+    bool IsUnused = false;
+    bool IsLoopVariable = false;
+    unsigned Table = None;
+};
+
+bool HasNoName(const Symbol &Variable);
+
+class ProgramState
+{
+public:
+    const Chunk &Bytecode;
+    const Options &Settings;
+    AnalysisBudget Budget;
+    Result Output;
+
+    std::vector<Symbol> Symbols;
+    std::set<std::string> GlobalNames;
+    std::map<unsigned, std::set<unsigned>> ParentFunctions;
+    std::map<unsigned, std::string> Locators;
+
+    ExportGraph Exports;
+    unsigned MainExportFrame = None;
+
+    ProgramState(const Chunk &Bytecode, const Options &Settings);
+
+    unsigned AddSymbol(std::string Name, unsigned Owner, const SymbolTraits &Traits = {});
+    void SetName(unsigned SymbolId, std::string Name, bool KeepSpelling = false);
+    void CopyName(unsigned TargetId, unsigned SourceId);
+
+    std::size_t LengthWithNames(const std::string &Text) const;
+
+    bool ShouldFindExports() const;
+
+    void SpendOutput(std::size_t Characters);
+
+private:
+    std::size_t GeneratedCharacters = 0;
+    unsigned NumberedValues = 0;
+};
+}

@@ -1,0 +1,53 @@
+/* Before a file is open */
+.tool-page { min-height: 100svh; display: flex; flex-direction: column; }
+.tool { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.tool .field { height: calc(100svh - 64px); }
+.opener { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 20px 7vh; min-height: calc(100svh - 64px); }
+.opener .wordmark { font-size: min(18.5vw, 46svh); padding-bottom: .24em; user-select: none; }
+.opener > p { margin: 0; color: var(--muted); font-size: 17px; }
+.opener .actions { margin-top: 28px; justify-content: center; }
+.opener .status { margin-top: 28px; color: var(--faint); font-size: 14.5px; }
+label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* With a file open */
+.workspace { display: grid; grid-template-rows: auto minmax(0, 1fr); height: calc(100svh - 64px); }
+.workspace[hidden], .opener[hidden] { display: none; }
+.workbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.opened { min-width: 0; margin-right: auto; }
+.opened strong { display: block; font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.opened span { color: var(--muted); font-size: 14.5px; }
+.opened .error { color: var(--danger); }
+.views { display: flex; padding: 3px; border-radius: 999px; background: var(--surface-2); }
+.views button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14.5px; font-weight: 600; cursor: pointer; transition: color var(--quick), background-color var(--quick); }
+.views button:hover { color: var(--text); }
+.views button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.workbar .actions { gap: 8px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; width: 100%; }
+.controls label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14.5px; }
+.controls select {
+    padding: 5px 30px 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); appearance: none; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.switch { position: relative; width: 36px; height: 21px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--line); transition: background-color var(--quick); pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform var(--quick) var(--ease); }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(15px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The code */
+.sheet { overflow: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; background: var(--code-bg); }
+.sheet pre { padding: 18px 0 48px; overflow: visible; font-size: 14px; line-height: 22px; }
+.sheet code { display: block; }
+.sheet .numbers { position: sticky; left: 0; z-index: 1; padding-inline: 24px 20px; text-align: right; color: var(--faint); background: var(--code-bg); user-select: none; }
+.arriving .paper { opacity: 0; }
+.dragging .workspace { outline: 2px dashed var(--accent); outline-offset: -8px; }
+
+@media (max-width: 720px) {
+    .workbar { padding: 12px 16px; }
+    .sheet .numbers { padding-inline: 14px 12px; }
+    .sheet pre { font-size: 12.5px; }
+    .controls { gap: 8px 14px; }
+}

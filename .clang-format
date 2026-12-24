@@ -1,7 +1,11 @@
 BasedOnStyle: Microsoft
 IndentWidth: 4
-ColumnLimit: 140
+ColumnLimit: 120
+AccessModifierOffset: -4
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: Inline
 BreakBeforeBraces: Allman
+SeparateDefinitionBlocks: Always
 SortIncludes: CaseSensitive
+FixNamespaceComments: false

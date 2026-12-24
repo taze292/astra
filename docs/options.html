@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Astra documentation: install, configure, and integrate the Luau decompiler.">
+    <title>Options reference · Astra</title>
+    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
+    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
+    <link rel="stylesheet" href="Styles/Guide.css?v=2c80dac6">
+    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+</head>
+<body class="docs">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
+    <div class="docs-layout">
+        <nav id="docs-nav" class="sidebar" aria-label="Documentation"><ul><li><a href="docs.html">Introduction</a></li><li><a href="getting-started.html">Installation</a></li><li><a href="customization.html">Customization</a></li><li><a href="setups.html">CLI and integrations</a></li><li><a href="options.html" aria-current="page">All options</a></li><li><a href="building.html">Build from source</a></li></ul><div class="mobile-links"><a href="decompile.html">Decompile bytecode</a><a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></div></nav>
+        <main id="content" class="doc" tabindex="-1">
+            <article><h1 id="options-reference">Options reference</h1>
+<p>The bridge, CLI, and C++ library share the same output settings. This page lists every option; start with <a href="customization.html">customization</a> for common examples.</p>
+<h2 id="shared-options">Shared options</h2>
+<p>Use PascalCase fields in Luau and C++, such as <code>{ Casing = &quot;Snake&quot; }</code>. CLI flags use kebab-case, such as <code>--casing snake</code>.</p>
+<p>Boolean flags accept <code>true</code> or <code>false</code>; <code>--no-key</code> disables an option. Enum values are case-insensitive. Names and prefixes are case-sensitive.</p>
+<h3 id="naming">Naming</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">CLI key</th><th scope="col">Luau / C++ field</th><th scope="col">Default</th><th scope="col">Values / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>casing</code></td><td><code>Casing</code></td><td><code>Pascal</code></td><td><code>pascal</code>, <code>camel</code>, <code>snake</code>, <code>preserve</code></td></tr>
+<tr><td><code>naming</code></td><td><code>Naming</code></td><td><code>Inferred</code></td><td><code>inferred</code>, <code>debug</code>, <code>generic</code></td></tr>
+<tr><td><code>type-names</code></td><td><code>UseTypeNames</code></td><td>true</td><td>Use TableN, NumberN, etc. for anonymous values with an unambiguous type</td></tr>
+<tr><td><code>preserve-function-names</code></td><td><code>PreserveFunctionNames</code></td><td>true</td><td>Keep recovered original function bindings&#x27; spelling; false applies the selected casing</td></tr>
+<tr><td><code>infer-members</code></td><td><code>InferMemberNames</code></td><td>true</td><td>Infer local names from accessed members, and loop names from the list: <code>for _, Item in pairs(Items)</code></td></tr>
+<tr><td><code>infer-calls</code></td><td><code>InferCallNames</code></td><td>true</td><td>Infer service, module, constructor, getter, Connection, and RaycastResult names</td></tr>
+<tr><td><code>local-prefix</code></td><td><code>LocalPrefix</code></td><td><code>Value</code></td><td>Prefix for anonymous locals without a selected type name; ASCII identifier, 1–32 characters</td></tr>
+<tr><td><code>argument-prefix</code></td><td><code>ArgumentPrefix</code></td><td><code>Argument</code></td><td>Prefix for anonymous parameters; same identifier rules</td></tr>
+<tr><td><code>vector-constructor</code></td><td><code>VectorConstructor</code></td><td><code>Vector3.new</code></td><td>Function that spells constant-folded vectors; a dotted identifier path such as <code>vector.create</code> for non-Roblox Luau</td></tr>
+</tbody></table></div>
+<h3 id="layout">Layout</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">CLI key</th><th scope="col">Luau / C++ field</th><th scope="col">Default</th><th scope="col">Values / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>indent</code></td><td><code>IndentWidth</code></td><td>4</td><td>Spaces per level, 1–16; ignored for indentation when UseTabs is enabled</td></tr>
+<tr><td><code>use-tabs</code></td><td><code>UseTabs</code></td><td>false</td><td>Indent with one tab per level</td></tr>
+<tr><td><code>blank-lines-between-groups</code></td><td><code>BlankLinesBetweenGroups</code></td><td>1</td><td>Blank lines between statement groups, 0–3; GroupSpacing=false suppresses them</td></tr>
+<tr><td><code>space-inside-table-braces</code></td><td><code>SpaceInsideTableBraces</code></td><td>true</td><td>Inline table padding: <code>{ Value }</code> versus <code>{Value}</code>; strings/comments are untouched</td></tr>
+<tr><td><code>compact-arrays</code></td><td><code>CompactArrays</code></td><td>true</td><td>Omit proven contiguous numeric prefix keys; retain gaps, nils, overlaps, and unsafe keys</td></tr>
+<tr><td><code>group-spacing</code></td><td><code>GroupSpacing</code></td><td>true</td><td>Separate statement groups with blank lines</td></tr>
+</tbody></table></div>
+<h3 id="comments-and-locators">Comments and locators</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">CLI key</th><th scope="col">Luau / C++ field</th><th scope="col">Default</th><th scope="col">Values / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>header</code></td><td><code>IncludeHeader</code></td><td>true</td><td>Two-line generator/version and measured elapsed-time header</td></tr>
+<tr><td><code>lines</code></td><td><code>IncludeLineComments</code></td><td>true</td><td>Function line comments, including their lookup expressions</td></tr>
+<tr><td><code>upvalues</code></td><td><code>IncludeUpvalueComments</code></td><td>true</td><td>Capture comments with lowercase copy/ref kinds</td></tr>
+<tr><td><code>compact-upvalues</code></td><td><code>CompactUpvalues</code></td><td>false</td><td>One-line capture list; default is a block comment with an Upvalues heading and indexed copy/ref rows</td></tr>
+<tr><td><code>upvalue-indexes</code></td><td><code>IncludeUpvalueIndexes</code></td><td>true</td><td>Show 1-based capture indexes in either comment style</td></tr>
+<tr><td><code>locators</code></td><td><code>IncludeFunctionLocators</code></td><td>true</td><td>Master switch for both kinds of function lookup</td></tr>
+<tr><td><code>gc-locators</code></td><td><code>IncludeGcLocators</code></td><td>true</td><td>Allow <code>filtergc(...)</code> lookups</td></tr>
+<tr><td><code>require-locators</code></td><td><code>IncludeRequireLocators</code></td><td>true</td><td>Allow proven <code>require(ModulePath)</code> export paths</td></tr>
+<tr><td><code>metadata</code></td><td>(group)</td><td>true</td><td>Sets <code>header</code>, <code>lines</code>, <code>upvalues</code>, <code>upvalue-indexes</code>, <code>locators</code>, <code>gc-locators</code>, and <code>require-locators</code> together; <code>--no-metadata</code> gives output with no comments or locators</td></tr>
+<tr><td><code>filter-line</code></td><td><code>FilterLineField</code></td><td><code>Line</code></td><td><code>Line</code> or <code>StartLine</code>; file/API only, bridge supplies detected metadata</td></tr>
+<tr><td><code>module-path</code></td><td><code>ModulePath</code></td><td>empty</td><td>Single-line ASCII Instance expression, ≤8,192 bytes; file/API only</td></tr>
+</tbody></table></div>
+<h3 id="reconstruction">Reconstruction</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">CLI key</th><th scope="col">Luau / C++ field</th><th scope="col">Default</th><th scope="col">Values / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>encoding</code></td><td><code>Encoding</code></td><td><code>Auto</code></td><td><code>auto</code>, <code>plain</code>, <code>roblox</code>; validate the whole instruction stream</td></tr>
+<tr><td><code>method-syntax</code></td><td><code>MethodSyntax</code></td><td>true</td><td>Recover <code>function Table:Method(...)</code> with implicit lowercase <code>self</code></td></tr>
+<tr><td><code>native-captures</code></td><td><code>NativeCaptures</code></td><td>true</td><td>Use native reference locals when lifetime analysis proves safe; false retains boxes</td></tr>
+<tr><td><code>optimization-passes</code></td><td><code>OptimizationPasses</code></td><td>5</td><td>Maximum 0–8 simplification passes; stop earlier on convergence; 0 retains noisier lowering</td></tr>
+<tr><td><code>state-machine</code></td><td><code>ForceStateMachine</code></td><td>false</td><td>Force explicit program-counter control flow for diagnostics; requires AllowFallback=true</td></tr>
+<tr><td><code>fallback</code></td><td><code>AllowFallback</code></td><td>false</td><td>Opt in to state-machine output when structuring cannot safely finish</td></tr>
+<tr><td><code>parity</code></td><td>(preset)</td><td>false</td><td>Byte-parity output: <code>metadata=false</code>, <code>compact-arrays=false</code>, debug naming with preserved casing, no fallback, and <code>preserve-registers=true</code>. Later options still apply; <code>false</code> only clears <code>preserve-registers</code></td></tr>
+<tr><td><code>preserve-registers</code></td><td><code>PreserveRegisters</code></td><td>false</td><td>Keep values the compiler held in locals as locals, rebuild <code>local a, b = ...</code> groups and <code>x, y = y, x</code> assignments from debug ranges, and keep <code>function name()</code> for global closures</td></tr>
+<tr><td><code>legacy-class-opcodes</code></td><td><code>LegacyClassOpcodes</code></td><td>false</td><td>Read opcode 89 as <code>NEWCLASS</code> (version-100 bytecode from Luau 0.732–0.734) instead of <code>FASTPCALL</code></td></tr>
+</tbody></table></div>
+<h3 id="processing-limits">Processing limits</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">CLI key</th><th scope="col">Luau / C++ field</th><th scope="col">Default</th><th scope="col">Values / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>max-input-bytes</code></td><td><code>MaxInputBytes</code></td><td>67,108,864</td><td>1–268,435,456 bytes</td></tr>
+<tr><td><code>max-output-bytes</code></td><td><code>MaxOutputBytes</code></td><td>67,108,864</td><td>1–268,435,456 bytes</td></tr>
+<tr><td><code>max-analysis-cells</code></td><td><code>MaxAnalysisCells</code></td><td>16,000,000</td><td>1–64,000,000 instruction × register cells per function</td></tr>
+<tr><td><code>max-analysis-work</code></td><td><code>MaxAnalysisWork</code></td><td>128,000,000</td><td>1–256,000,000 graph/dataflow/region work units per request. Very large modules can need more: a 2 MB, 300k-instruction module used about 60,000,000</td></tr>
+<tr><td><code>max-nesting</code></td><td><code>MaxNesting</code></td><td>128</td><td>Maximum closure depth, 1–128; root is depth 0</td></tr>
+</tbody></table></div>
+<p>Unknown keys, invalid values, and exceeded limits return errors. Missing fields keep their defaults. <code>ValidateOptions</code> checks settings created directly in C++ too.</p>
+<p><code>AllowFallback=false</code> is the default. A reconstruction failure returns an error. For diagnostic state-machine output, explicitly enable fallback first; forced output also needs <code>ForceStateMachine=true</code>.</p>
+<p>The legacy <code>--no-filtergc</code> flag disables both locator types. Prefer <code>--no-gc-locators</code> or <code>--no-locators</code>.</p>
+<h2 id="naming-rules">Naming rules</h2>
+<ul>
+<li><p><strong>Inferred:</strong> use debug names, useful bytecode hints, then generated names.</p></li>
+<li><p><strong>Debug:</strong> use debug names and numbered fallbacks.</p></li>
+<li><p><strong>Generic:</strong> number all locals and parameters, including functions.</p></li>
+<li><p><strong>Preserve casing:</strong> retain valid recovered spelling.</p></li>
+</ul>
+<p>The table that a script returns is called <code>Module</code>, and a table with <code>X.__index = X</code> is called <code>Class</code>.</p>
+<p><code>UseTypeNames=false</code> uses the configured local prefix instead of names such as Number1. <code>PreserveFunctionNames=false</code> lets the chosen casing change recovered function names.</p>
+<p>Snake casing turns <code>HTTPServer</code> into <code>http_server</code>; camel casing gives <code>httpServer</code>. Collisions and reserved words receive suffixes. Globals and member keys are unchanged.</p>
+<p>Colon methods keep Luau&#x27;s required lowercase <code>self</code>. Set <code>MethodSyntax=false</code> to name an explicit receiver normally. Unsafe method conversions are skipped.</p>
+<h2 id="array-and-spacing-rules">Array and spacing rules</h2>
+<p><code>CompactArrays=true</code> turns a safe prefix such as <code>{ [1] = &quot;hi&quot;, [2] = &quot;bye&quot;, [4] = &quot;later&quot; }</code> into <code>{ &quot;hi&quot;, &quot;bye&quot;, [4] = &quot;later&quot; }</code>. Gaps, nils, overlapping keys, and unsafe computed values keep explicit keys. Values are not reordered.</p>
+<p><code>UseTabs</code> selects tabs; otherwise <code>IndentWidth</code> controls spaces. <code>GroupSpacing</code> and <code>BlankLinesBetweenGroups</code> control blank lines. A group is, for example, a new object with its fields, or a value with the check that uses it. Blocks and functions stand on their own.</p>
+<p>Luau allows 200 local variables per function. If a function needs more than fit, Astra puts the rest into one table called <code>Locals</code>. <code>SpaceInsideTableBraces</code> controls inline table padding. Strings and comments are unchanged.</p>
+<h2 id="comment-rules">Comment rules</h2>
+<p>The default header contains the bytecode version and core decompilation time:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">-- Decompiled with Astra | Bytecode Version: 14
+-- Time taken: 0.001021s
+</code></pre></div>
+<p>Timing excludes transport and Roblox scheduling. <code>IncludeHeader=false</code> removes the header for deterministic file comparisons.</p>
+<p>Captures use a block comment by default:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">--[[
+    Upvalues
+    [1] Uv1 (copy)
+    [2] Uv2 (ref)
+]]--
+</code></pre></div>
+<p><code>CompactUpvalues</code> makes this one line. <code>IncludeUpvalueIndexes</code> controls indexes in either style. <code>IncludeUpvalueComments=false</code> hides the list.</p>
+<p><code>IncludeLineComments=false</code> hides the entire function line/lookup comment. <code>IncludeFunctionLocators=false</code> hides lookups while keeping line numbers.</p>
+<p>Require locators need a valid module path and a proven export. Otherwise GC locators are used when enabled. GC lookups use serialized names and up to five representable constants when name/line metadata is incomplete. They depend on executor support and a matching live closure.</p>
+<p>Recovered inlined functions receive <code>-- Uninlined by Astra</code> instead of their own line, locator, and capture comments. Nested ordinary functions keep their settings.</p>
+<p>Locators are comments. Export analysis never requires or executes the target module.</p>
+<h2 id="live-bridge-configuration">Live bridge configuration</h2>
+<p>Set connection settings before executing the release&#x27;s matching <code>Decompile.luau</code>:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraConfig = {
+    Url = &quot;ws://127.0.0.1:8877/decompile&quot;,
+    Transport = &quot;auto&quot;,
+    Timeout = 30,
+    MaxPending = 32,
+    Concurrency = 8,
+    ErrorMode = &quot;silent&quot;,
+}
+</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">Field</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>Url</code></td><td><code>ws://127.0.0.1:8877/decompile</code></td><td>Local server address; <code>ws://</code> and <code>http://</code> both work with either transport</td></tr>
+<tr><td><code>Transport</code></td><td><code>auto</code></td><td><code>auto</code>, <code>websocket</code>, or <code>request</code>; see <a href="#websocket-or-request">below</a></td></tr>
+<tr><td><code>Timeout</code></td><td>30</td><td>Seconds to wait per call</td></tr>
+<tr><td><code>MaxPending</code></td><td>32</td><td>Active-call limit, 1–128</td></tr>
+<tr><td><code>MaxQueued</code></td><td>16,384</td><td>Waiting-call limit, 0–65,536; 0 rejects calls when full</td></tr>
+<tr><td><code>Concurrency</code></td><td>min(8, MaxPending)</td><td>Worker count for bulk helpers, 1–MaxPending</td></tr>
+<tr><td><code>BinaryTransport</code></td><td>true</td><td>Only for WebSocket: binary ASTRA5 requests; false uses text ASTRA4</td></tr>
+<tr><td><code>CacheBytes</code></td><td>33,554,432</td><td>Bytecode/source cache budget, 0–256 MiB; 0 disables it</td></tr>
+<tr><td><code>ErrorMode</code></td><td><code>silent</code></td><td>Return nil on error; <code>raise</code> raises it</td></tr>
+<tr><td><code>Options</code></td><td>empty table</td><td>Output overrides applied after AstraOptions</td></tr>
+</tbody></table></div>
+<p>Run the script again to change the address, queue, concurrency, timeout, or cache settings. <code>Transport</code>, <code>Options</code> and <code>ErrorMode</code> are read for each call, so changing them works immediately.</p>
+<h3 id="websocket-or-request">WebSocket or request</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col"><code>Transport</code></th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>auto</code></td><td>WebSocket, or <code>request</code> when the executor has no WebSocket</td></tr>
+<tr><td><code>websocket</code></td><td>Only WebSocket</td></tr>
+<tr><td><code>request</code></td><td>Only <code>request</code>, also under the names <code>http_request</code> and <code>http.request</code></td></tr>
+</tbody></table></div>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraConfig = {
+    Transport = &quot;request&quot;,
+}
+</code></pre></div>
+<p>Both use the same server, port, and options, and give the same source. WebSocket keeps one connection open for all calls. With <code>request</code>, every call is an HTTP POST of its own.</p>
+<p><code>request</code> sends the bytecode as base64 (ASTRA6). The bridge uses <code>base64encode</code> or <code>base64_encode</code>, or its own version when the executor has neither or they do not work. <code>AstraBridge.Transport</code> shows what the last call used. The bridge looks up <code>request</code> for every call, so it also uses your hook of it. Scripts that did not change come from the cache and send nothing; <code>AstraBridge.ClearCache()</code> empties it.</p>
+<h3 id="requests-and-overrides">Requests and overrides</h3>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Source = decompile(SomeScript)
+local Snake = decompile(SomeScript, { Casing = &quot;Snake&quot; })
+local LongerWait = decompile(SomeScript, 60, {
+    IncludeHeader = false,
+})
+</code></pre></div>
+<p>Each call applies internal defaults, <code>AstraOptions</code>, <code>AstraConfig.Options</code>, then its overrides. Input tables are not modified. The bridge supplies <code>ModulePath</code> and <code>FilterLineField</code> automatically.</p>
+<p>A timeout stops waiting, but does not cancel C++ work already running. Per-request resource limits can be reduced, but cannot exceed server caps.</p>
+<p>Volt&#x27;s native <code>DecompilerOptions</code> are accepted for integrations. Supported fields are translated; <code>LastRequest.IgnoredNativeOptions</code> lists settings without an equivalent. Astra option tables use strict validation.</p>
+<h3 id="errors-and-status">Errors and status</h3>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Bridge = getgenv().AstraBridge
+local Error = Bridge.LastError
+local Details = Bridge.LastRequest
+</code></pre></div>
+<p>The bridge is silent by default. Failed requests return nil; the direct <code>Bridge.Decompile</code> entry point also returns the error as a second value. Successful requests clear <code>LastError</code>.</p>
+<p><code>LastRequest</code> includes success/error, elapsed time, sizes, resolved options, locator metadata, cache-hit status, and protocol. <code>Stats</code> tracks requests, successes, failures, cache hits, and transferred bytes.</p>
+<p>Status describes the last completed call. Concurrent callers should use their own returned source.</p>
+<h3 id="bulk-helpers-and-cleanup">Bulk helpers and cleanup</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">Method</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><td><code>Bridge.DecompileMany(Targets, Timeout, Overrides)</code></td><td>Ordered <code>{ Source, Error }</code> records</td></tr>
+<tr><td><code>Bridge.PrepareSave(Roots, Timeout, Overrides)</code></td><td>Result records plus the inventoried targets</td></tr>
+<tr><td><code>Bridge.ClearCache()</code></td><td>Releases cached bytecode and source</td></tr>
+<tr><td><code>Bridge.Stop()</code></td><td>Disconnects, wakes waiting calls, clears the cache, and restores the previous decompiler</td></tr>
+</tbody></table></div>
+<p><code>PrepareSave</code> accepts an Instance or an array of roots. It skips server-context Scripts. Requests may finish out of order; bulk results retain input order.</p>
+<h2 id="cli-and-batch-controls">CLI and batch controls</h2>
+<div class="code-block"><span class="code-label">powershell</span><pre><code class="language-powershell">.\astra.exe input.luac --casing snake --no-preserve-function-names -o output.luau
+.\astra.exe input.luac --no-header --stats -o output.luau
+.\astra.exe --batch --jobs 4 --output-dir output a.luac b.luac
+</code></pre></div>
+<p><code>--serve --port N</code> starts the Windows server, with a notification-area icon that <code>--no-tray</code> turns off. <code>--own-window</code> reopens the server in a classic console window when Windows Terminal hosts it, so the window can hide to the tray (see <a href="getting-started.html#start-the-local-server">Getting started</a>). <code>--version</code> prints the version. <code>--disassemble</code> prints instructions. <code>--stats</code> writes timings, counts, analysis work, and fallback counts to stderr without changing generated source.</p>
+<p>Batch mode uses one worker by default. <code>--jobs 0</code> selects up to eight hardware threads; explicit counts are 1–32. Input/output aliases and filename collisions are rejected. Existing outputs need <code>--overwrite</code>.</p>
+<p>A failed file does not discard successful outputs. The CLI exits nonzero if any input fails. Batch mode cannot combine with server mode, disassembly, <code>--stats</code>, or <code>-o</code>.</p>
+<p>The C++ <code>DecompileBatch</code> API returns ordered <code>BatchResult</code> entries with <code>Output</code>, <code>Failure</code>, and <code>Succeeded()</code>. Input storage must stay alive until the call returns. Invalid shared settings throw before processing; individual failures stay in their result entries.</p>
+<p>Limits cover specific resources, not total process memory or a wall-clock deadline. More workers increase active-request memory.</p>
+<h3 id="memory">Memory</h3>
+<p><code>astra.exe</code> has two ways to manage its memory. Both give exactly the same output:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col"></th><th scope="col">Whole game (1,307 scripts)</th><th scope="col">Memory while it runs</th><th scope="col">Memory when idle</th></tr></thead>
+<tbody>
+<tr><td>Fast (default)</td><td>0.35 s</td><td>about 400 MB</td><td>about 15 MB</td></tr>
+<tr><td>Low memory mode</td><td>0.41 s</td><td>about 250 MB</td><td>10 to 40 MB</td></tr>
+</tbody></table></div>
+<p>These numbers are from one PC (Ryzen 5 5600X) with 8 scripts at a time. The server gives memory back after two seconds without work.</p>
+<ul>
+<li><p><strong>For the server:</strong> right-click the icon in the notification area and choose <strong>Low memory mode</strong>. You can switch at any time, even during a dump, and Astra remembers the choice.</p></li>
+<li><p><strong>For one command:</strong> add <code>--low-memory</code>. It works with single files, <code>--batch</code>, and <code>--serve</code>.</p></li>
+</ul></article>
+            <nav class="pager" aria-label="Documentation pages"><a class="previous" href="setups.html"><span>Previous</span>CLI and integrations</a><a class="next" href="building.html"><span>Next</span>Build from source</a></nav>
+            <footer class="doc-footer"><span>Astra v1.0.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Options.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
+        </main>
+        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#shared-options">Shared options</a></li><li class="toc-level-3"><a href="#naming">Naming</a></li><li class="toc-level-3"><a href="#layout">Layout</a></li><li class="toc-level-3"><a href="#comments-and-locators">Comments and locators</a></li><li class="toc-level-3"><a href="#reconstruction">Reconstruction</a></li><li class="toc-level-3"><a href="#processing-limits">Processing limits</a></li><li class="toc-level-2"><a href="#naming-rules">Naming rules</a></li><li class="toc-level-2"><a href="#array-and-spacing-rules">Array and spacing rules</a></li><li class="toc-level-2"><a href="#comment-rules">Comment rules</a></li><li class="toc-level-2"><a href="#live-bridge-configuration">Live bridge configuration</a></li><li class="toc-level-3"><a href="#websocket-or-request">WebSocket or request</a></li><li class="toc-level-3"><a href="#requests-and-overrides">Requests and overrides</a></li><li class="toc-level-3"><a href="#errors-and-status">Errors and status</a></li><li class="toc-level-3"><a href="#bulk-helpers-and-cleanup">Bulk helpers and cleanup</a></li><li class="toc-level-2"><a href="#cli-and-batch-controls">CLI and batch controls</a></li><li class="toc-level-3"><a href="#memory">Memory</a></li></ul></aside>
+    </div>
+</body>
+</html>

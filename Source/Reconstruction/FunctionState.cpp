@@ -1,0 +1,175 @@
+#include "FunctionState.hpp"
+
+#include "CaptureAnalysis.hpp"
+#include "Placeholders.hpp"
+#include "TypeNames.hpp"
+#include "VariableRecovery.hpp"
+
+#include <algorithm>
+
+namespace Astra
+{
+// Creating the variables
+
+FunctionState::FunctionState(ProgramState &Program, unsigned PrototypeId, std::vector<Upvalue> Captured, unsigned Depth)
+    : Program(Program), Settings(Program.Settings), Proto(Program.Bytecode.Prototypes.at(PrototypeId)), Id(PrototypeId),
+      Depth(Depth), Flow(Proto, Settings.MaxAnalysisCells, Program.Budget), Upvalues(std::move(Captured))
+{
+    if (Depth > Settings.MaxNesting)
+        throw Error("Function nesting exceeds configured limit");
+    if (Upvalues.size() < Proto.UpvalueCount)
+        throw Error("Main prototype has unbound upvalues");
+
+    IsInliningUndone = std::any_of(Proto.Instructions.begin(), Proto.Instructions.end(),
+                                   [](const Instruction &Instr) { return Instr.Op == Opcode::ComparePrototype; });
+
+    CaptureAnalysis Captures = AnalyzeCaptures(*this);
+    SharedRegisters = Captures.SharedRegisters;
+    BoxedRegisters = Captures.BoxedRegisters;
+    AddSymbols();
+    RecoverVariables(*this, Captures.RepeatedCaptures);
+    if (Settings.UseTypeNames)
+        FindTypeNames(*this);
+    if (Program.ShouldFindExports())
+        AddToExports();
+}
+
+void FunctionState::AddSymbols()
+{
+    for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
+    {
+        bool IsParameter = Register < Proto.ParameterCount;
+        SymbolTraits Traits;
+        Traits.MustKeep = IsParameter;
+        Traits.IsParameter = IsParameter;
+        Traits.IsBoxed = BoxedRegisters.contains(Register);
+
+        std::string Name = (IsParameter ? "Argument" : "Value") + std::to_string(Register + 1);
+        for (const auto &Local : Proto.Locals)
+        {
+            bool IsWholeFunction = (IsParameter && Local.StartPc <= 1) || Traits.IsBoxed;
+            if (Local.Register != Register || !IsWholeFunction)
+                continue;
+            Name = Local.Name;
+            Traits.IsDebugName = true;
+            break;
+        }
+
+        Registers.push_back(Program.AddSymbol(Name, Id, Traits));
+        if (IsParameter)
+            Parameters.push_back(Registers.back());
+    }
+
+    for (const auto &Local : Proto.Locals)
+    {
+        bool IsParameter = Local.StartPc <= 1 && Local.Register < Proto.ParameterCount;
+        if (IsParameter || BoxedRegisters.contains(Local.Register))
+            LocalSymbols.push_back(Registers[Local.Register]);
+        else
+            LocalSymbols.push_back(Program.AddSymbol(Local.Name, Id, {.MustKeep = true, .IsDebugName = true}));
+    }
+
+    ResultsSymbol = Program.AddSymbol("Results", Id, {.MustKeep = true});
+    Program.Symbols[ResultsSymbol].IsShared = true;
+    ResultBaseSymbol = Program.AddSymbol("ResultBase", Id, {.MustKeep = true});
+    ArgumentsSymbol = Program.AddSymbol("Arguments", Id, {.MustKeep = true});
+}
+
+void FunctionState::AddToExports()
+{
+    std::vector<unsigned> UpvalueSymbols;
+    for (const auto &Captured : Upvalues)
+    {
+        auto Symbols = FindSymbols(Captured.Value);
+        bool HasOneValue = !Captured.IsReference && Symbols.size() == 1;
+        UpvalueSymbols.push_back(HasOneValue ? Symbols.front() : None);
+    }
+    ExportFrame = Program.Exports.AddFunction(Proto, Id, Flow, ReadSymbols, WriteSymbols, UpvalueSymbols, Parameters);
+    if (Depth == 0)
+        Program.MainExportFrame = ExportFrame;
+}
+
+// Reading and writing variables
+
+unsigned FunctionState::NodeAt(unsigned Pc) const
+{
+    if (Pc == Proto.Code.size())
+        return unsigned(Proto.Instructions.size());
+    int Node = Proto.InstructionAt(Pc);
+    if (Node < 0)
+        throw StructureError("invalid region boundary");
+    return unsigned(Node);
+}
+
+unsigned FunctionState::PcOf(unsigned Node) const
+{
+    return Node == Proto.Instructions.size() ? unsigned(Proto.Code.size()) : Proto.Instructions[Node].Pc;
+}
+
+unsigned FunctionState::SymbolAt(const RegisterTable &Symbols, unsigned Register, unsigned Pc) const
+{
+    if (Register >= Proto.StackSize)
+        throw Error("Invalid register during reconstruction");
+    if (UsesStateMachine || BoxedRegisters.contains(Register))
+        return Registers[Register];
+    return Symbols.At(NodeAt(Pc), Register);
+}
+
+unsigned FunctionState::ReadSymbol(unsigned Register, unsigned Pc) const
+{
+    return SymbolAt(ReadSymbols, Register, Pc);
+}
+
+unsigned FunctionState::WrittenSymbol(unsigned Register, unsigned Pc) const
+{
+    return SymbolAt(WriteSymbols, Register, Pc);
+}
+
+std::string FunctionState::ReadText(unsigned Register, unsigned Pc) const
+{
+    return SymbolText(ReadSymbol(Register, Pc));
+}
+
+std::string FunctionState::SymbolText(unsigned SymbolId) const
+{
+    return SymbolPlaceholder(SymbolId) + (Program.Symbols[SymbolId].IsBoxed ? "[1]" : "");
+}
+
+Statement FunctionState::AssignRegister(unsigned Register, unsigned Pc, std::string Value, bool IsPure,
+                                        bool IsCall) const
+{
+    unsigned Target = WrittenSymbol(Register, Pc);
+    if (Program.Symbols[Target].IsBoxed)
+        return MakeStatement(StatementKind::Raw, SymbolText(Target) + " = " + Value);
+    return MakeAssignment(Target, std::move(Value), IsPure, IsCall);
+}
+
+// Questions about variables
+
+bool FunctionState::IsStable(unsigned SymbolId) const
+{
+    const auto &Variable = Program.Symbols[SymbolId];
+    return !Variable.IsBoxed && !Variable.IsShared;
+}
+
+bool FunctionState::IsSharedOrBoxed(unsigned Register) const
+{
+    return BoxedRegisters.contains(Register) || SharedRegisters.contains(Register);
+}
+
+bool FunctionState::IsMultiValueSymbol(unsigned SymbolId) const
+{
+    return SymbolId == ResultsSymbol || SymbolId == ResultBaseSymbol || SymbolId == ArgumentsSymbol;
+}
+
+void FunctionState::UseStateMachine()
+{
+    UsesStateMachine = true;
+    for (unsigned Register : SharedRegisters)
+    {
+        BoxedRegisters.insert(Register);
+        Program.Symbols[Registers[Register]].IsBoxed = true;
+    }
+    SharedRegisters.clear();
+}
+}

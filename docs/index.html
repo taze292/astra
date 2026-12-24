@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Astra is a fast Luau decompiler. Watch it take a script apart, decompile bytecode in your browser, or download the Windows release.">
+    <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0d0b12" media="(prefers-color-scheme: dark)">
+    <title>Astra: Luau bytecode, back to readable source</title>
+    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
+    <link rel="preload" href="Assets/Fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="Assets/Fonts/JetBrainsMono-Medium.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
+    <link rel="stylesheet" href="Styles/Landing.css?v=2c80dac6">
+    <script>document.documentElement.classList.toggle("live", Boolean(document.createElement("canvas").getContext("webgl2")));</script>
+    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+    <script type="module" src="Scripts/Landing.js?v=2c80dac6"></script>
+</head>
+<body class="landing">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav></header>
+    <main id="content" tabindex="-1">
+        <section class="show" id="show">
+            <div class="stage in-hero" id="stage">
+                <canvas class="field" id="field" aria-hidden="true"></canvas>
+                <h1 class="wordmark" id="word">Astra</h1>
+
+                <div class="hero-foot" id="hero-foot">
+                    <div>
+                        <p class="tagline">Luau bytecode, back to readable source.</p>
+                        <p class="hint">Those letters are the bytes of a compiled script. Scroll to decompile it.</p>
+                    </div>
+                    <nav class="actions" aria-label="Main">
+                        <a class="button primary" href="decompile.html"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#code"/></svg>Decompile a file</a>
+                        <a class="button" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#download"/></svg>Download</a>
+                    </nav>
+                </div>
+
+                <ol class="steps">
+                    <li>
+                        <h2><button type="button">Bytes</button></h2>
+                        <div><p>A compiled script is just this: <span data-fill="bytes">852</span> bytes. The comments, the spacing, and the names of local variables are gone. Only the green parts still spell something. Point at them to read it.</p></div>
+                    </li>
+                    <li>
+                        <h2><button type="button">Instructions</button></h2>
+                        <div><p>Astra reads the bytes as <span data-fill="instructions">75</span> instructions for Luau's virtual machine. There are no ifs in there, and a loop is just a jump backwards.</p></div>
+                    </li>
+                    <li>
+                        <h2><button type="button">Shape</button></h2>
+                        <div><p>So Astra follows every jump. Each star is an instruction, and a loop turns out to be an actual loop. Every script draws its own.</p></div>
+                    </li>
+                    <li>
+                        <h2><button type="button">Source</button></h2>
+                        <div><p>Then it writes the shape down as Luau. The real Astra just did that in your browser, in <span data-fill="time">under 1 ms</span>.</p></div>
+                    </li>
+                </ol>
+
+                <div class="figure">
+                    <div class="frame" id="frame"><pre><code id="source" class="language-luau"></code></pre></div>
+                    <div class="figure-foot"><span data-fill="shown">What Astra got back</span><button class="button small" id="compare" type="button">Show the original</button></div>
+                </div>
+                <div class="labels" id="labels" aria-hidden="true"></div>
+            </div>
+        </section>
+
+        <section class="replay">
+            <header>
+                <h2>A whole game in 0.36 seconds</h2>
+                <p>Every dot is one script from a real Roblox game, sized by its number of instructions. This is a recording: each dot lights up exactly when Astra finished that script.</p>
+            </header>
+            <div class="replay-view">
+                <p class="count"><strong id="replay-scripts">1,307</strong>scripts</p>
+                <div class="replay-frame"><canvas id="replay-dots" role="img" aria-label="1,307 dots, one for every script in the recording"></canvas><span class="tip" id="replay-tip" hidden></span></div>
+                <p class="count"><strong id="replay-time">0.36</strong>seconds</p>
+            </div>
+            <div class="replay-foot">
+                <div class="actions">
+                    <button class="button" id="replay-again" type="button">Play it again</button>
+                    <button class="button" id="replay-slow" type="button">Play it 20 times slower</button>
+                </div>
+                <p>Recorded on a Ryzen 5 5600X, with 8 scripts at a time through Astra's local server. The largest one has 42,313 instructions.</p>
+            </div>
+        </section>
+
+        <section class="ways">
+            <h2>Now your scripts</h2>
+            <ul>
+                <li>
+                    <h3>In this browser</h3>
+                    <p>Drop a compiled file anywhere on this page. It never leaves your device.</p>
+                    <div><label class="button primary"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#upload"/></svg>Choose a file<input type="file" id="file" class="visually-hidden"></label></div>
+                </li>
+                <li>
+                    <h3>In your executor</h3>
+                    <p>Leave Astra running next to Roblox, and any script is one call away. <a href="getting-started.html">Set it up</a></p>
+                    <div class="code-block"><pre><code class="language-luau">local Source = decompile(SomeScript)</code></pre></div>
+                </li>
+                <li>
+                    <h3>In a terminal</h3>
+                    <p>One small program for Windows, for one file or many at once. <a href="setups.html">See the commands</a></p>
+                    <div class="code-block"><pre><code>.\astra.exe Input.luac -o Output.luau</code></pre></div>
+                </li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <span>Astra v1.0.0</span>
+        <a href="docs.html">Documentation</a>
+        <a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a>
+    </footer>
+    <div class="drop-hint" aria-hidden="true">Drop it to decompile</div>
+</body>
+</html>

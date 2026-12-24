@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Astra documentation: install, configure, and integrate the Luau decompiler.">
+    <title>Customization · Astra</title>
+    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
+    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
+    <link rel="stylesheet" href="Styles/Guide.css?v=2c80dac6">
+    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+</head>
+<body class="docs">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
+    <div class="docs-layout">
+        <nav id="docs-nav" class="sidebar" aria-label="Documentation"><ul><li><a href="docs.html">Introduction</a></li><li><a href="getting-started.html">Installation</a></li><li><a href="customization.html" aria-current="page">Customization</a></li><li><a href="setups.html">CLI and integrations</a></li><li><a href="options.html">All options</a></li><li><a href="building.html">Build from source</a></li></ul><div class="mobile-links"><a href="decompile.html">Decompile bytecode</a><a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></div></nav>
+        <main id="content" class="doc" tabindex="-1">
+            <article><h1 id="customization">Customization</h1>
+<p>Set defaults in <code>getgenv().AstraOptions</code>, then override individual settings per call. The <code>DefaultOptions</code> table in the <a href="https://github.com/taze292/astra/blob/main/Roblox%20Scripts/Decompile.luau" target="_blank" rel="noopener noreferrer">readable bridge source</a> lists every setting; the released copy is minified.</p>
+<h2 id="defaults-and-overrides">Defaults and overrides</h2>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
+    Casing = &quot;Pascal&quot;,
+    Naming = &quot;Inferred&quot;,
+    CompactArrays = true,
+    IndentWidth = 4,
+}
+
+local Source = decompile(SomeScript, {
+    IncludeHeader = false,
+})
+</code></pre></div>
+<p>Settings apply in this order: internal defaults → <code>AstraOptions</code> → <code>AstraConfig.Options</code> → per-call overrides. Omitted fields keep their defaults. Unknown names and invalid values return an error.</p>
+<h2 id="names">Names</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choices</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>Casing</code></td><td><code>Pascal</code>, <code>Camel</code>, <code>Snake</code>, <code>Preserve</code></td><td><code>Pascal</code></td></tr>
+<tr><td><code>Naming</code></td><td><code>Inferred</code>, <code>Debug</code>, <code>Generic</code></td><td><code>Inferred</code></td></tr>
+<tr><td><code>PreserveFunctionNames</code></td><td>Keep recovered function spellings</td><td><code>true</code></td></tr>
+<tr><td><code>UseTypeNames</code></td><td>Prefer names such as Table1 over Value1</td><td><code>true</code></td></tr>
+<tr><td><code>LocalPrefix</code></td><td>Prefix for anonymous locals</td><td><code>Value</code></td></tr>
+<tr><td><code>ArgumentPrefix</code></td><td>Prefix for anonymous parameters</td><td><code>Argument</code></td></tr>
+</tbody></table></div>
+<p>Inferred names use available debug names and hints from services, members, and constructors. They cannot recover erased names. Globals, member keys, strings, and locator metadata keep their identity.</p>
+<p>Set <code>PreserveFunctionNames=false</code> to apply the selected casing to recovered function names. <code>MethodSyntax=true</code> uses colon methods with lowercase <code>self</code> where safe.</p>
+<h2 id="comments">Comments</h2>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
+    IncludeHeader = false,
+    IncludeLineComments = true,
+    IncludeUpvalueComments = true,
+    IncludeUpvalueIndexes = true,
+    CompactUpvalues = false,
+}
+</code></pre></div>
+<ul>
+<li><p><code>IncludeHeader</code> shows the bytecode version and measured decompilation time. Disable it for deterministic file comparisons.</p></li>
+<li><p><code>IncludeLineComments</code> shows function line and lookup comments.</p></li>
+<li><p><code>IncludeUpvalueComments</code> shows captured variables.</p></li>
+<li><p><code>CompactUpvalues</code> puts the capture list on one line.</p></li>
+<li><p><code>IncludeUpvalueIndexes</code> shows indexes in either capture style.</p></li>
+</ul>
+<p>The default capture list looks like this:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">--[[
+    Upvalues
+    [1] Uv1 (copy)
+    [2] Uv2 (ref)
+]]--
+</code></pre></div>
+<h2 id="function-locators">Function locators</h2>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
+    IncludeFunctionLocators = true,
+    IncludeRequireLocators = false,
+    IncludeGcLocators = true,
+}
+</code></pre></div>
+<p>Locators are comments that help find a matching live function. They do not execute during decompilation.</p>
+<p>Require locators need a valid module path and a proven export. Otherwise Astra uses GC locators when enabled. Set <code>IncludeFunctionLocators=false</code> to hide both kinds while keeping line comments.</p>
+<h2 id="arrays-and-spacing">Arrays and spacing</h2>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
+    CompactArrays = true,
+    UseTabs = false,
+    IndentWidth = 4,
+    GroupSpacing = true,
+    BlankLinesBetweenGroups = 1,
+    SpaceInsideTableBraces = true,
+}
+</code></pre></div>
+<p><code>CompactArrays</code> removes safe, consecutive array keys:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">-- CompactArrays = false
+local Words = { [1] = &quot;hi&quot;, [2] = &quot;bye&quot;, [4] = &quot;later&quot; }
+
+-- CompactArrays = true
+local Words = { &quot;hi&quot;, &quot;bye&quot;, [4] = &quot;later&quot; }
+</code></pre></div>
+<p>Unsafe keys remain explicit; values are never reordered.</p>
+<p>Blank lines go between groups of lines that belong together:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Frame = Instance.new(&quot;Frame&quot;)
+Frame.Name = &quot;Box&quot;
+Frame.Parent = Parent
+
+local Count = Parent.Count
+if Count then
+    print(Count)
+end
+</code></pre></div>
+<p><code>UseTabs</code> overrides space indentation. <code>BlankLinesBetweenGroups</code> accepts 0–3; <code>GroupSpacing=false</code> removes group separation. <code>SpaceInsideTableBraces</code> chooses between <code>{ Value }</code> and <code>{Value}</code>.</p>
+<h2 id="connection-settings">Connection settings</h2>
+<p>Connection settings belong in <code>AstraConfig</code> before installing the bridge:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraConfig = {
+    Url = &quot;ws://127.0.0.1:8877/decompile&quot;,
+    Transport = &quot;auto&quot;,
+    Timeout = 30,
+    ErrorMode = &quot;silent&quot;,
+}
+</code></pre></div>
+<p>Run the script again after changing connection settings. Only <code>Transport</code>, which chooses between <a href="options.html#websocket-or-request">WebSocket and request</a>, also works immediately. Set <code>ErrorMode=&quot;raise&quot;</code> to raise request errors instead of returning nil. See the <a href="options.html#live-bridge-configuration">full reference</a> for queue, cache, and concurrency controls.</p></article>
+            <nav class="pager" aria-label="Documentation pages"><a class="previous" href="getting-started.html"><span>Previous</span>Installation</a><a class="next" href="setups.html"><span>Next</span>CLI and integrations</a></nav>
+            <footer class="doc-footer"><span>Astra v1.0.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Customization.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
+        </main>
+        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#defaults-and-overrides">Defaults and overrides</a></li><li class="toc-level-2"><a href="#names">Names</a></li><li class="toc-level-2"><a href="#comments">Comments</a></li><li class="toc-level-2"><a href="#function-locators">Function locators</a></li><li class="toc-level-2"><a href="#arrays-and-spacing">Arrays and spacing</a></li><li class="toc-level-2"><a href="#connection-settings">Connection settings</a></li></ul></aside>
+    </div>
+</body>
+</html>

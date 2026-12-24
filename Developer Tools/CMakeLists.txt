@@ -1,0 +1,16 @@
+function(AddTool Name)
+    add_executable(${Name} ${ARGN})
+    target_link_libraries(${Name} PRIVATE AstraDecompiler)
+    target_include_directories(${Name} PRIVATE ${AstraFolders} "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(${Name} PRIVATE ${AstraWarnings})
+endfunction()
+
+AddTool(AstraBenchmark Benchmark.cpp ToolSupport.cpp)
+AddTool(AstraParity Parity/Parity.cpp Parity/CanonicalForm.cpp Parity/LuauText.cpp ToolSupport.cpp)
+
+if(AstraHasLuau)
+    AddTool(AstraCompile Compile.cpp ToolSupport.cpp)
+    target_link_libraries(AstraCompile PRIVATE Luau.Compiler)
+    AddTool(AstraCorpus Corpus.cpp ToolSupport.cpp)
+    target_link_libraries(AstraCorpus PRIVATE Luau.Compiler)
+endif()

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Astra">
+  <defs>
+    <linearGradient id="Sky" x2="0" y2="1"><stop stop-color="#2b1f47"/><stop offset="1" stop-color="#0d0b12"/></linearGradient>
+    <linearGradient id="Letter" x2="0" y2="1"><stop stop-color="#9a70f5"/><stop offset="1" stop-color="#6a3fcb"/></linearGradient>
+    <clipPath id="Outline"><path d="M20.7 56H9.8L26.9 8H37.2L54.2 56H43.1L39.7 45.9H24.2ZM30.7 26.8 27.2 37.1H36.7L33.3 26.8Q32.9 25.6 32.5 24.3Q32.1 23 32 22.1Q31.8 23 31.5 24.2Q31.1 25.5 30.7 26.8Z"/></clipPath>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#Sky)"/>
+  <path fill="url(#Letter)" d="M20.7 56H9.8L26.9 8H37.2L54.2 56H43.1L39.7 45.9H24.2ZM30.7 26.8 27.2 37.1H36.7L33.3 26.8Q32.9 25.6 32.5 24.3Q32.1 23 32 22.1Q31.8 23 31.5 24.2Q31.1 25.5 30.7 26.8Z"/>
+  <g clip-path="url(#Outline)">
+    <path fill="#fff" fill-opacity="0.22" d="M0 12h64v4H0zM0 20h64v4H0zM0 28h64v4H0zM0 48h64v4H0z"/>
+    <path fill="#dcc9ff" d="M0 40h28v4H0z"/>
+    <path fill="#fff" d="M32 40h32v4H32z"/>
+  </g>
+</svg>

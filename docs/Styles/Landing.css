@@ -1,0 +1,112 @@
+/* Top bar */
+.landing .topbar { position: fixed; left: 0; right: 0; background: none; border-color: transparent; backdrop-filter: none; transition: background-color .3s, border-color .3s; }
+.landing .brand { opacity: 0; translate: 0 6px; transition: opacity .3s, translate .3s var(--ease); }
+.past-hero .brand { opacity: 1; translate: 0 0; }
+.past-show .topbar { background: color-mix(in srgb, var(--bg) 82%, transparent); border-color: var(--line); backdrop-filter: saturate(1.4) blur(14px); }
+
+/* The pinned stage */
+.show { height: 640svh; }
+.stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.stage .wordmark { position: absolute; left: 50%; top: 45%; translate: -50% -50%; font-size: min(41vw, 76svh); user-select: none; }
+.hero-foot {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 0 clamp(20px, 4vw, 56px) clamp(24px, 5svh, 48px);
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 24px 48px; flex-wrap: wrap; z-index: 1;
+}
+.stage:not(.in-hero) .hero-foot { visibility: hidden; }
+.tagline { margin: 0; max-width: 20ch; font-size: clamp(24px, 2.7vw, 38px); line-height: 1.12; font-weight: 700; letter-spacing: -.03em; text-wrap: balance; }
+.hint { margin: 12px 0 0; color: var(--muted); }
+
+/* The four steps */
+.steps { list-style: none; margin: 0; padding: 0; position: absolute; left: clamp(20px, 4vw, 56px); top: 50%; translate: 0 -50%; width: min(31vw, 440px); transition: opacity .35s; }
+.steps h2 { margin: 0; font-size: clamp(34px, 4.3vw, 66px); line-height: 1.08; font-weight: 900; letter-spacing: -.05em; }
+.steps button { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; letter-spacing: inherit; color: var(--faint); opacity: .5; transition: color .3s, opacity .3s; }
+.steps button:hover { opacity: 1; }
+.steps .active button { color: var(--text); opacity: 1; }
+.steps li > div { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .45s var(--ease), opacity .3s; }
+.steps .active > div { grid-template-rows: 1fr; opacity: 1; }
+.steps p { overflow: hidden; margin: 0; text-wrap: pretty; color: var(--muted); font-size: 17px; line-height: 1.55; }
+.steps .active p { padding: 10px 0 22px; }
+.steps [data-fill] { color: var(--text); font-weight: 700; }
+.in-hero .steps { opacity: 0; visibility: hidden; }
+
+/* What is being decompiled */
+.figure { position: absolute; left: max(37vw, 380px); right: clamp(20px, 3vw, 48px); top: 88px; bottom: 28px; display: grid; grid-template: minmax(0, 1fr) 40px / minmax(0, 1fr); gap: 16px; container-type: size; pointer-events: none; }
+.source-shown .figure { pointer-events: auto; }
+.frame { min-height: 0; --rows: 36; --columns: 100; }
+.frame pre {
+    height: 100%; padding: 0; overflow: auto; opacity: 0; scrollbar-width: none;
+    font-size: clamp(9.5px, min((100cqh - 56px) / var(--rows) / 1.5, 100cqw / var(--columns) / .605), 16px); line-height: 1.5;
+}
+.frame code { display: block; }
+.source-shown .frame pre { opacity: 1; }
+.figure-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 15px; opacity: 0; visibility: hidden; transition: opacity .3s; }
+.source-shown .figure-foot, .figure-foot:focus-within { opacity: 1; visibility: visible; }
+.labels { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.label { position: absolute; left: 14px; top: -9px; font: 500 12.5px/18px var(--mono); color: var(--text); white-space: nowrap; text-shadow: 0 0 6px var(--bg), 0 0 3px var(--bg); }
+.label.left { margin-left: -28px; transform: translateX(-100%); }
+.label.loop { left: 0; top: 0; margin: -9px 0 0 -12px; color: var(--accent); }
+
+/* The recorded benchmark */
+.replay { position: relative; padding: clamp(72px, 14vh, 160px) clamp(20px, 4vw, 56px) 0; }
+.replay h2, .ways h2 { margin: 0; font-size: clamp(42px, 7.4vw, 112px); line-height: .95; font-weight: 900; letter-spacing: -.055em; text-wrap: balance; }
+.replay header { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 24px 64px; align-items: end; }
+.replay header p { margin: 0; color: var(--muted); font-size: 17px; }
+.replay-view { display: grid; grid-template-columns: 1fr minmax(0, min(78svh, 62vw)) 1fr; align-items: center; gap: 16px; margin: 56px 0 40px; }
+.replay-frame { position: relative; }
+.replay-frame canvas { display: block; width: 100%; aspect-ratio: 1; }
+.count { margin: 0; color: var(--muted); font-size: 17px; }
+.count strong { display: block; color: var(--text); font-size: clamp(40px, 5.6vw, 88px); line-height: 1; font-weight: 900; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.count:last-child { text-align: right; }
+.tip { position: absolute; left: 0; top: 0; margin: 18px 0 0 -90px; padding: 6px 12px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 13.5px; font-weight: 500; white-space: nowrap; pointer-events: none; z-index: 2; }
+.replay-foot { display: flex; justify-content: space-between; align-items: center; gap: 20px 48px; flex-wrap: wrap; }
+.replay-foot p { margin: 0; max-width: 52ch; color: var(--muted); font-size: 14.5px; }
+
+/* Ways to use Astra */
+.ways { padding: clamp(96px, 20vh, 220px) clamp(20px, 4vw, 56px) 72px; }
+.ways ul { list-style: none; margin: 48px 0 0; padding: 0; }
+.ways li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px 48px; align-items: center; padding: 34px 0; border-top: 1px solid var(--line); }
+.ways li:last-child { border-bottom: 1px solid var(--line); }
+.ways h3 { margin: 0; font-size: clamp(26px, 2.8vw, 40px); line-height: 1.05; font-weight: 800; letter-spacing: -.04em; }
+.ways p { margin: 0; color: var(--muted); }
+.ways p a { color: var(--accent); text-underline-offset: 3px; }
+.ways .code-block { margin: 0; }
+.ways .button { cursor: pointer; }
+.ways .button:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.site-footer { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 28px clamp(20px, 4vw, 56px) 44px; color: var(--faint); font-size: 15px; }
+.site-footer span { margin-right: auto; }
+.site-footer a { color: var(--muted); text-decoration: none; transition: color var(--quick); }
+.site-footer a:hover { color: var(--text); }
+
+/* While a file is dragged over the page */
+.drop-hint {
+    position: fixed; inset: 14px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 22px; background: color-mix(in srgb, var(--bg) 55%, transparent);
+    font-size: clamp(32px, 6vw, 84px); font-weight: 900; letter-spacing: -.05em; opacity: 0; pointer-events: none; transition: opacity var(--quick);
+}
+.dragging .drop-hint { opacity: 1; }
+
+/* Smaller screens */
+@media (max-width: 860px) {
+    .stage .wordmark { top: calc((100svh - 190px) / 2 + 24px); font-size: min(41vw, (100svh - 260px) * 1.15); }
+    .steps { top: 76px; translate: none; width: auto; right: 20px; display: grid; }
+    .steps li { grid-area: 1 / 1; }
+    .steps h2 { font-size: 40px; }
+    .steps li:not(.active) { visibility: hidden; }
+    .steps li > div { grid-template-rows: 1fr; }
+    .steps p { font-size: 15.5px; }
+    .steps .active p { padding: 6px 0 0; }
+    .figure { left: 20px; right: 20px; top: 252px; bottom: 16px; gap: 8px; }
+    .replay header, .ways li { grid-template-columns: minmax(0, 1fr); }
+    .replay-view { grid-template-columns: 1fr 1fr; }
+    .replay-frame { grid-row: 2; grid-column: 1 / -1; }
+}
+
+@media (max-width: 560px) {
+    .hero-foot .actions { width: 100%; }
+    .hero-foot .actions .button { flex: 1; padding: 0 14px; }
+}
+
+/* Without WebGL or scripts */
+html:not(.live) .show { height: auto; }
+html:not(.live) .stage { position: static; height: auto; padding: 96px 20px 48px; }
+html:not(.live) .stage > * { position: static; translate: none; width: auto; opacity: 1; visibility: visible; }
+html:not(.live) :is(.figure, .field, .labels, .steps, .hint) { display: none; }

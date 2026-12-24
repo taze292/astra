@@ -1,13 +1,15 @@
-/luau-master/
-/luau/
-/build*/
-/out/
-/artifacts/
-# User-supplied comparison source, kept locally for decompiler validation.
-/CameraModule.luau
+# Made by building or by the developer tools
+/Build*/
+/Artifacts/
+__pycache__/
 *.obj
 *.pdb
 *.ilk
+
+# Luau's source code, which only the tests use (see Documentation/Building.md)
+/Luau/
+
+# Editor settings
 .vs/
-__pycache__/
-*.py[cod]
+.vscode/
+/.claude/

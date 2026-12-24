@@ -1,0 +1,12 @@
+Satoshi by Indian Type Foundry
+https://www.fontshare.com/fonts/satoshi
+
+The font is not in this repository. The website loads it from Fontshare; the
+address is at the top of Site/BuildSite.py.
+The included Fontshare-LICENSE.txt is the official package's FFL notice.
+
+JetBrains Mono by JetBrains (OFL-1.1):
+https://github.com/JetBrains/JetBrainsMono
+https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/fonts/webfonts/JetBrainsMono-Regular.woff2
+https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/fonts/webfonts/JetBrainsMono-Medium.woff2
+See JetBrainsMono-OFL.txt alongside the bundled webfonts.

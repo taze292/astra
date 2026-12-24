@@ -1,0 +1,112 @@
+#include "FunctionDecompiler.hpp"
+
+#include "AssignmentGrouper.hpp"
+#include "ExpressionText.hpp"
+#include "FinalCleanup.hpp"
+#include "FunctionWriter.hpp"
+#include "LocalLimiter.hpp"
+#include "Placeholders.hpp"
+#include "RegionBuilder.hpp"
+#include "StateMachineBuilder.hpp"
+#include "StatementCleanup.hpp"
+#include "UnusedCode.hpp"
+
+namespace Astra
+{
+namespace
+{
+void RemoveResultBase(StatementList &Statements, const std::string &Assignment)
+{
+    std::erase_if(Statements, [&](const Statement &Current)
+                  { return Current.Kind == StatementKind::Raw && Current.Text.starts_with(Assignment); });
+    for (auto &Current : Statements)
+    {
+        RemoveResultBase(Current.Body, Assignment);
+        RemoveResultBase(Current.ElseBody, Assignment);
+    }
+}
+}
+
+FunctionDecompiler::FunctionDecompiler(ProgramState &Program, unsigned PrototypeId, std::vector<Upvalue> Upvalues,
+                                       unsigned Depth)
+    : State(Program, PrototypeId, std::move(Upvalues), Depth)
+{
+}
+
+void FunctionDecompiler::NameFirstParameterSelf()
+{
+    auto &First = State.Program.Symbols[State.Parameters.front()];
+    First.Name = "Self";
+    First.OriginalName = "Self";
+}
+
+std::string FunctionDecompiler::ParameterList() const
+{
+    std::vector<std::string> Names;
+    for (unsigned SymbolId : State.Parameters)
+        Names.push_back(SymbolPlaceholder(SymbolId));
+    if (State.Proto.IsVararg)
+        Names.push_back("...");
+    return "(" + Join(Names) + ")";
+}
+
+std::string FunctionDecompiler::WriteBody()
+{
+    StatementList Statements = BuildStatements();
+    CleanUp(Statements);
+    return WriteFunctionBody(State, Statements);
+}
+
+StatementList FunctionDecompiler::BuildStatements()
+{
+    const std::string FunctionName = "Function " + std::to_string(State.Id);
+    std::string Reason = "requested by caller";
+    if (!State.Settings.ForceStateMachine)
+    {
+        try
+        {
+            return RegionBuilder(State).Build();
+        }
+        catch (const StructureError &Problem)
+        {
+            Reason = Problem.what();
+        }
+    }
+    if (!State.Settings.AllowFallback)
+        throw Error(FunctionName + ": structuring failed (" + Reason + ")");
+    State.Program.Output.Diagnostics.push_back(FunctionName + ": state machine (" + Reason + ")");
+    ++State.Program.Output.StateMachineFunctions;
+    return BuildStateMachine(State, Reason);
+}
+
+void FunctionDecompiler::CleanUp(StatementList &Statements)
+{
+    if (!State.NeedsResultBase)
+        RemoveResultBase(Statements, SymbolPlaceholder(State.ResultBaseSymbol) + " = ");
+    for (unsigned Pass = 0; Pass < State.Settings.OptimizationPasses; ++Pass)
+        if (!CleanUpStatements(State, Statements))
+            break;
+    if (State.Settings.PreserveRegisters)
+        GroupAssignments(State, Statements);
+    else
+    {
+        if (UseCompoundAssignments(Statements))
+            CleanUpStatements(State, Statements);
+        RemoveEmptyStatements(State, Statements);
+        CleanUpLoopEnds(Statements);
+    }
+    NameLoopVariables(State, Statements);
+    NameModules(State, Statements);
+
+    RemoveUnreachableCode(Statements);
+    const bool HasTooManyLocals = HasManyLocals(State, Statements);
+    if (HasTooManyLocals)
+        RemoveUnusedAssignments(State, Statements);
+    if (!Statements.empty() && Statements.back().Kind == StatementKind::Return && Statements.back().Text.empty())
+        Statements.pop_back();
+    if (!State.UsesStateMachine)
+        MarkUnusedLoopVariables(State, Statements);
+    if (HasTooManyLocals)
+        LimitLocals(State, Statements);
+}
+}

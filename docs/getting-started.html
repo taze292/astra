@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Astra documentation: install, configure, and integrate the Luau decompiler.">
+    <title>Installation · Astra</title>
+    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
+    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
+    <link rel="stylesheet" href="Styles/Guide.css?v=2c80dac6">
+    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+</head>
+<body class="docs">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
+    <div class="docs-layout">
+        <nav id="docs-nav" class="sidebar" aria-label="Documentation"><ul><li><a href="docs.html">Introduction</a></li><li><a href="getting-started.html" aria-current="page">Installation</a></li><li><a href="customization.html">Customization</a></li><li><a href="setups.html">CLI and integrations</a></li><li><a href="options.html">All options</a></li><li><a href="building.html">Build from source</a></li></ul><div class="mobile-links"><a href="decompile.html">Decompile bytecode</a><a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></div></nav>
+        <main id="content" class="doc" tabindex="-1">
+            <article><h1 id="installation">Installation</h1>
+<p>Use the prebuilt Windows x64 release. No compiler or build tools are needed.</p>
+<h2 id="download-the-release">Download the release</h2>
+<ol>
+<li><p>Open the <a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">latest release</a>.</p></li>
+<li><p>Under <strong>Assets</strong>, download the <strong>Windows x64 ZIP</strong>.</p></li>
+<li><p>Extract the whole ZIP into a folder.</p></li>
+</ol>
+<p>The ZIP contains <code>astra.exe</code>, <code>Start.bat</code>, <code>Tools.bat</code> (with <code>AstraTools.ps1</code>), the matching <code>Decompile.luau</code>, and the license of mimalloc, which Astra uses. GitHub&#x27;s source-code ZIP does not contain the built executable.</p>
+<h2 id="optional-run-toolsbat">Optional: run Tools.bat</h2>
+<p><code>Tools.bat</code> offers three choices:</p>
+<ol>
+<li><p><strong>Install into autoexec folders.</strong> Searches AppData for executor folders named like <code>autoexec</code> or <code>AutoExecute</code>, lists them, and copies the bridge into the ones you pick as <code>AstraDecompile.luau</code>. The bridge then loads whenever the executor attaches.</p></li>
+<li><p><strong>Start Astra at sign-in.</strong> Adds an <code>Astra</code> shortcut to your Startup folder that starts the server minimized in the notification area. An older entry named <code>Astra</code>, or one that starts another <code>astra.exe</code>, is replaced. If you move the folder, run this again.</p></li>
+<li><p><strong>Exit.</strong></p></li>
+</ol>
+<h2 id="start-the-local-server">Start the local server</h2>
+<p>Run <code>Start.bat</code> and leave its window open. To start it manually from the extracted folder:</p>
+<div class="code-block"><span class="code-label">powershell</span><pre><code class="language-powershell">.\astra.exe --serve
+</code></pre></div>
+<p>The default address is <code>ws://127.0.0.1:8877/decompile</code>. The server accepts local connections only.</p>
+<p>While the server runs, Astra shows an icon in the notification area. Minimize the server window to hide it there, click the icon to show it again, or right-click the icon and choose <strong>Quit Astra</strong>. Pass <code>--no-tray</code> to turn the icon off.</p>
+<p>Astra is set up for speed. If it should use less memory instead, right-click the icon and choose <strong>Low memory mode</strong>. It works immediately, and Astra remembers it (see <a href="options.html#memory">Memory</a>).</p>
+<p>A Windows Terminal window cannot be hidden by the program inside it. <code>Start.bat</code> therefore passes <code>--own-window</code>: if it opens in Windows Terminal, which is the default on Windows 11, Astra reopens itself in a classic console window that can hide to the tray, and the Terminal window closes. Started by hand from Windows Terminal without that option, the icon still appears, but the window stays visible.</p>
+<h2 id="install-the-bridge">Install the bridge</h2>
+<p>Your executor needs <code>getscriptbytecode</code>, and either <code>WebSocket.connect</code> or <code>request</code>. Astra uses WebSocket when it can, because it is faster. See <a href="options.html#websocket-or-request">WebSocket or request</a>.</p>
+<p>Open the included <code>Decompile.luau</code>, copy it, and execute it in your executor. Keep the bridge and executable from the same release.</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Source = decompile(SomeScript)
+</code></pre></div>
+<p>Pass a script Instance with accessible bytecode, or a raw bytecode string. The bridge connects before replacing <code>getgenv().decompile</code>; it does not require or execute the target module.</p>
+<h2 id="change-the-output">Change the output</h2>
+<p>Change your defaults or override one call:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions.Casing = &quot;Camel&quot;
+
+local Source = decompile(SomeScript, {
+    IncludeHeader = false,
+})
+</code></pre></div>
+<p>See <a href="customization.html">customization</a> for common settings and <a href="options.html">all options</a> for the complete reference.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<h3 id="the-result-is-nil">The result is nil</h3>
+<p>The bridge is silent by default. Read its error and last request:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Bridge = getgenv().AstraBridge
+local Error = Bridge.LastError
+local Request = Bridge.LastRequest
+</code></pre></div>
+<p>Check that the server is running, the required executor APIs exist, and the target has accessible bytecode. If WebSocket does not work in your executor, try <a href="options.html#websocket-or-request"><code>Transport = &quot;request&quot;</code></a>. Invalid option names and values also cause errors.</p>
+<h3 id="the-server-closes-immediately">The server closes immediately</h3>
+<p>Run <code>.\astra.exe --serve</code> from PowerShell to see the error. If the port is busy, close the other Astra server or <a href="setups.html#another-local-port">choose another port</a>.</p>
+<h3 id="a-request-times-out">A request times out</h3>
+<p>Pass a longer timeout in seconds:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">local Source = decompile(SomeScript, 60, {
+    IncludeHeader = false,
+})
+</code></pre></div>
+<p>A timeout stops waiting; it does not cancel work already running on the server.</p>
+<h3 id="connection-settings-do-not-take-effect">Connection settings do not take effect</h3>
+<p>Run the bridge script again after changing the URL, timeout, queue, concurrency, or cache settings. <code>Transport</code> and the output options can change between calls. See <a href="options.html#live-bridge-configuration">bridge configuration</a>.</p>
+<h3 id="reconstruction-fails">Reconstruction fails</h3>
+<p>Astra reports an error when it cannot reconstruct a function. State-machine fallback is disabled by default. Keep the error and a reproducible bytecode fixture when reporting a bug.</p>
+<h3 id="restore-the-previous-decompiler">Restore the previous decompiler</h3>
+<p>Call <code>getgenv().AstraBridge.Stop()</code>.</p>
+<p>For more help, <a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">join Discord</a>.</p></article>
+            <nav class="pager" aria-label="Documentation pages"><a class="previous" href="docs.html"><span>Previous</span>Introduction</a><a class="next" href="customization.html"><span>Next</span>Customization</a></nav>
+            <footer class="doc-footer"><span>Astra v1.0.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/GettingStarted.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
+        </main>
+        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#download-the-release">Download the release</a></li><li class="toc-level-2"><a href="#optional-run-toolsbat">Optional: run Tools.bat</a></li><li class="toc-level-2"><a href="#start-the-local-server">Start the local server</a></li><li class="toc-level-2"><a href="#install-the-bridge">Install the bridge</a></li><li class="toc-level-2"><a href="#change-the-output">Change the output</a></li><li class="toc-level-2"><a href="#troubleshooting">Troubleshooting</a></li><li class="toc-level-3"><a href="#the-result-is-nil">The result is nil</a></li><li class="toc-level-3"><a href="#the-server-closes-immediately">The server closes immediately</a></li><li class="toc-level-3"><a href="#a-request-times-out">A request times out</a></li><li class="toc-level-3"><a href="#connection-settings-do-not-take-effect">Connection settings do not take effect</a></li><li class="toc-level-3"><a href="#reconstruction-fails">Reconstruction fails</a></li><li class="toc-level-3"><a href="#restore-the-previous-decompiler">Restore the previous decompiler</a></li></ul></aside>
+    </div>
+</body>
+</html>

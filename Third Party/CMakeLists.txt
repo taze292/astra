@@ -1,0 +1,7 @@
+add_library(Mimalloc STATIC Mimalloc/src/static.c)
+target_include_directories(Mimalloc PUBLIC Mimalloc/include PRIVATE Mimalloc/src)
+target_compile_definitions(Mimalloc PUBLIC MI_STATIC_LIB)
+target_link_libraries(Mimalloc PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(Mimalloc PRIVATE advapi32)
+endif()

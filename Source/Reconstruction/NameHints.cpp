@@ -1,0 +1,245 @@
+#include "NameHints.hpp"
+
+#include "Identifiers.hpp"
+
+#include <algorithm>
+#include <map>
+
+namespace Astra
+{
+namespace
+{
+constexpr std::size_t MaxNameLength = 40;
+
+bool IsLowercase(char Character)
+{
+    return Character >= 'a' && Character <= 'z';
+}
+
+bool IsGetterName(const std::string &Name)
+{
+    for (const char *Ending : {"Signal", "Event"})
+        if (Name.ends_with(Ending))
+            return false;
+    if (Name == "GetService")
+        return false;
+    for (const char *Start : {"Get", "get", "Find", "find"})
+        if (Name.starts_with(Start))
+            return true;
+    return false;
+}
+
+bool IsQuestion(const std::string &Name)
+{
+    for (const std::string Start : {"Is", "Has", "Can", "Should", "Was", "Are", "Does"})
+        if (Name.starts_with(Start) && Name.size() > Start.size() && !IsLowercase(Name[Start.size()]))
+            return true;
+    for (const char *Start : {"is_", "has_", "can_", "should_", "was_", "are_", "does_"})
+        if (Name.starts_with(Start))
+            return true;
+    return false;
+}
+
+std::string WithoutGetter(const std::string &Name)
+{
+    if (!Name.starts_with("Get") && !Name.starts_with("get"))
+        return {};
+    std::string Rest = Name.substr(3);
+    if (Rest.empty() || IsLowercase(Rest[0]))
+        return {};
+    for (const std::string Detail : {"From", "By", "For", "Async"})
+    {
+        const std::size_t Start = Rest.find(Detail);
+        const std::size_t End = Start + Detail.size();
+        if (Start != std::string::npos && (End == Rest.size() || !IsLowercase(Rest[End])))
+            Rest.erase(Start);
+    }
+    return Rest;
+}
+
+std::string NameForType(const std::string &Type)
+{
+    static const std::map<std::string, std::string> Names = {
+        {"Vector3", "Vector"},       {"Vector2", "Vector"},       {"Color3", "Color"},
+        {"UDim2", "Dimensions"},     {"UDim", "Dimension"},       {"TweenInfo", "Info"},
+        {"RaycastParams", "Params"}, {"OverlapParams", "Params"}, {"Random", "Generator"},
+    };
+    auto Found = Names.find(Type);
+    return Found == Names.end() ? Type : Found->second;
+}
+
+bool LooksLikeName(const std::string &Text)
+{
+    if (Text.empty() || Text.size() > MaxNameLength || !IsLetterOrDigit(Text[0]) || IsDigit(Text[0]))
+        return false;
+    return std::all_of(Text.begin(), Text.end(),
+                       [](char Character) { return IsNameCharacter(Character) || Character == ' '; });
+}
+}
+
+// Remembering names
+
+std::string NameHints::Get(unsigned SymbolId) const
+{
+    auto Found = Hints.find(SymbolId);
+    return Found == Hints.end() ? std::string() : Found->second;
+}
+
+void NameHints::Set(unsigned SymbolId, std::string Hint)
+{
+    Hints[SymbolId] = std::move(Hint);
+}
+
+void NameHints::SetLastArgument(std::string Hint)
+{
+    LastArgumentHint = std::move(Hint);
+}
+
+// Names from instructions
+
+void NameHints::NameResult(const Instruction &Instr, const std::string &Name, bool MustKeep, bool IsAllowed)
+{
+    unsigned SymbolId = Function.WrittenSymbol(Instr.A, Instr.Pc);
+    Set(SymbolId, Name);
+    const auto &Variable = Function.Program.Symbols[SymbolId];
+    const bool HasOtherName = !MustKeep && !HasNoName(Variable) && Variable.OriginalName != Name;
+    if (!IsAllowed || Name.empty() || Variable.MustKeep || HasOtherName)
+        return;
+    Function.Program.SetName(SymbolId, Name);
+    Function.Program.Symbols[SymbolId].MustKeep = MustKeep;
+}
+
+void NameHints::NameMember(const Instruction &Instr, const std::string &FieldName)
+{
+    std::string Name = FieldName;
+    if (FieldName == "new")
+        Name = Get(Function.ReadSymbol(Instr.B, Instr.Pc)) + ".new";
+    NameResult(Instr, Name, false, Function.Settings.InferMemberNames);
+}
+
+std::string NameHints::NameCallResult(const Instruction &Call, const std::string &MethodName)
+{
+    std::string Name = FindWellKnownName(Call, MethodName);
+    if (Name.empty() && Function.Settings.InferCallNames)
+        Name = FindGetterName(Call, MethodName);
+
+    if (!Name.empty())
+    {
+        std::string Callee = Get(Function.ReadSymbol(Call.A, Call.Pc));
+        bool IsImport = MethodName == "GetService" || (MethodName.empty() && Callee == "require");
+        NameResult(Call, Name, IsImport && Call.C == 2, Function.Settings.InferCallNames);
+    }
+    if (Function.Settings.InferCallNames && MethodName.empty())
+        NameNewObject(Call);
+    if (Name == "Success" && Call.C == 3)
+        NameSecondResult(Call);
+    return Name;
+}
+
+void NameHints::NameNewObject(const Instruction &Call)
+{
+    bool IsConstructor =
+        Function.Depth > 0 && Call.B == 3 && Call.C == 2 && Get(Function.ReadSymbol(Call.A, Call.Pc)) == "setmetatable";
+    if (!IsConstructor)
+        return;
+    unsigned SymbolId = Function.WrittenSymbol(Call.A, Call.Pc);
+    const auto &Object = Function.Program.Symbols[SymbolId];
+    if (Object.MustKeep || Object.IsDebugName)
+        return;
+    Function.Program.SetName(SymbolId, "self", true);
+    Set(SymbolId, "self");
+}
+
+void NameHints::NameSecondResult(const Instruction &Call)
+{
+    Instruction Second = Call;
+    ++Second.A;
+    NameResult(Second, "Result", false, Function.Settings.InferCallNames);
+}
+
+// Names from functions of Roblox
+
+std::string NameHints::FindWellKnownName(const Instruction &Call, const std::string &MethodName) const
+{
+    auto Argument = [&](unsigned Position)
+    {
+        return Get(Function.ReadSymbol(Call.A + Position, Call.Pc));
+    };
+
+    if (!MethodName.empty())
+    {
+        bool TakesName = MethodName == "GetService" || MethodName == "WaitForChild" || MethodName == "FindFirstChild";
+        if (TakesName && Call.B > 2)
+            return Argument(2);
+        if (MethodName == "Connect" || MethodName == "Once")
+            return "Connection";
+        if (MethodName == "Raycast" || MethodName == "Blockcast" || MethodName == "Spherecast")
+            return "RaycastResult";
+        if (MethodName == "Create" && Argument(0) == "TweenService")
+            return "Tween";
+        if (MethodName == "LoadAnimation")
+            return "AnimationTrack";
+        if (MethodName == "Clone")
+            return Argument(0).empty() ? "Clone" : Argument(0);
+        return {};
+    }
+
+    std::string Callee = Argument(0);
+    if (Callee == "require")
+    {
+        if (Call.B == 0)
+            return LastArgumentHint;
+        return Call.B > 1 ? Argument(1) : std::string();
+    }
+    if (Callee == "Instance.new" && Call.B > 1 && !Argument(1).empty())
+        return Argument(1);
+    if (Callee == "pcall" || Callee == "xpcall")
+        return "Success";
+    if (Callee == "tick" || Callee == "time" || Callee == "os.clock" || Callee == "os.time")
+        return "Now";
+    if (Callee == "type" || Callee == "typeof")
+        return "Type";
+    if (Callee == "getmetatable")
+        return "Metatable";
+    if (Callee.starts_with("Color3."))
+        return "Color";
+    if (Callee.ends_with(".new"))
+        return NameForType(Callee.substr(0, Callee.size() - 4));
+    return {};
+}
+
+std::string NameHints::FindGetterName(const Instruction &Call, const std::string &MethodName) const
+{
+    bool IsMethod = !MethodName.empty();
+    bool HasOneArgument = Call.B == (IsMethod ? 3u : 2u);
+    if (Call.C != 2)
+        return {};
+
+    std::string Callee = IsMethod ? MethodName : Get(Function.ReadSymbol(Call.A, Call.Pc));
+    if (auto Dot = Callee.rfind('.'); Dot != std::string::npos)
+        Callee.erase(0, Dot + 1);
+    std::string Text = HasOneArgument ? FindStringArgument(Call, Call.A + (IsMethod ? 2 : 1)) : std::string();
+    if (Callee == "IsA")
+        return LooksLikeName(Text) ? "Is" + Text : std::string();
+    if (IsQuestion(Callee))
+        return Callee;
+    if (!IsGetterName(Callee))
+        return {};
+    return LooksLikeName(Text) ? Text : WithoutGetter(Callee);
+}
+
+std::string NameHints::FindStringArgument(const Instruction &Call, unsigned Register) const
+{
+    for (unsigned Node = Function.NodeAt(Call.Pc); Node-- > 0;)
+    {
+        const auto &Load = Function.Proto.Instructions[Node];
+        if (Load.Op == Opcode::NameCall || IsFastCall(Load.Op))
+            continue;
+        if (Load.Op != Opcode::LoadConstant || Load.A != Register)
+            return {};
+        const auto &Value = Function.Proto.Constants[unsigned(Load.D)];
+        return Value.Kind == ConstantKind::String ? Value.Text : std::string();
+    }
+    return {};
+}
+}

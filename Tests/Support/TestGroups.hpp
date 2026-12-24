@@ -1,0 +1,21 @@
+#pragma once
+
+namespace Astra::Tests
+{
+void TestLanguage();
+void TestControlFlow();
+void TestEndlessLoops();
+void TestOutput();
+void TestLocators();
+void TestTables();
+void TestOptions();
+void TestInlineFunctions();
+void TestBytecodeChecks();
+void TestCanonicalForm();
+void TestBridgeScript();
+void TestRegressions();
+
+void SetCaseFilter(const char *Text);
+
+int FinishTests();
+}

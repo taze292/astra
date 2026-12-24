@@ -1,0 +1,98 @@
+#pragma once
+
+#include "Astra/Decompiler.hpp"
+#include "Opcodes.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace Astra
+{
+struct Constant
+{
+    ConstantKind Kind = ConstantKind::Nil;
+    std::string Text;
+    double Number = 0;
+    std::array<double, 4> Vector{};
+    std::uint64_t Integer = 0;
+    bool IsNegative = false;
+    std::uint32_t Index = 0;
+
+    std::vector<std::pair<unsigned, int>> Entries;
+};
+
+struct DebugLocal
+{
+    std::string Name;
+    unsigned StartPc = 0;
+    unsigned EndPc = 0;
+    unsigned Register = 0;
+};
+
+struct Capture
+{
+    CaptureKind Kind = CaptureKind::Value;
+    unsigned Index = 0;
+};
+
+struct Instruction
+{
+    Opcode Op = Opcode::Nop;
+    unsigned Pc = 0;
+    unsigned NextPc = 0;
+    unsigned A = 0;
+    unsigned B = 0;
+    unsigned C = 0;
+    int D = 0;
+    int E = 0;
+    std::uint32_t Aux = 0;
+    std::vector<Capture> Captures;
+
+    int JumpTarget() const;
+};
+
+struct Prototype
+{
+    unsigned StackSize = 0;
+    unsigned ParameterCount = 0;
+    unsigned UpvalueCount = 0;
+    unsigned Flags = 0;
+    bool IsVararg = false;
+    unsigned Line = 0;
+    std::string Name;
+
+    std::vector<std::uint32_t> Code;
+    std::size_t CodeOffset = 0;
+
+    std::vector<Constant> Constants;
+    std::vector<unsigned> Children;
+    std::vector<unsigned> Lines;
+    std::vector<DebugLocal> Locals;
+    std::vector<std::string> UpvalueNames;
+    std::vector<Instruction> Instructions;
+
+    std::vector<int> PcToInstruction;
+
+    int InstructionAt(unsigned Pc) const
+    {
+        return Pc < PcToInstruction.size() ? PcToInstruction[Pc] : -1;
+    }
+};
+
+struct Chunk
+{
+    unsigned Version = 0;
+    unsigned TypeVersion = 0;
+    unsigned MainPrototype = 0;
+    OpcodeEncoding Encoding = OpcodeEncoding::Plain;
+    std::vector<Prototype> Prototypes;
+};
+
+Chunk ReadBytecode(std::string_view Data, const Options &Settings);
+
+void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, bool LegacyClassOpcodes);
+}
