@@ -76,6 +76,7 @@ unsigned ResultType(const Instruction &Instr, const Prototype &Proto)
     switch (Instr.Op)
     {
     case Opcode::NewTable:
+    case Opcode::Construct:
         return TableType;
     case Opcode::NewClosure:
     case Opcode::DuplicateClosure:

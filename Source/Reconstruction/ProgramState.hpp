@@ -2,6 +2,7 @@
 
 #include "AnalysisBudget.hpp"
 #include "Bytecode.hpp"
+#include "ClassMembers.hpp"
 #include "ExportGraph.hpp"
 
 #include <limits>
@@ -35,7 +36,15 @@ struct Symbol : SymbolTraits
     bool IsSelf = false;
     bool IsUnused = false;
     bool IsLoopVariable = false;
+    bool IsClass = false;
     unsigned Table = None;
+};
+
+struct ClassInfo
+{
+    std::string Name;
+    unsigned Outer = None;
+    PrivateNames Private;
 };
 
 bool HasNoName(const Symbol &Variable);
@@ -49,8 +58,10 @@ public:
     Result Output;
 
     std::vector<Symbol> Symbols;
+    std::vector<ClassInfo> Classes;
     std::set<std::string> GlobalNames;
     std::map<unsigned, std::set<unsigned>> ParentFunctions;
+    std::map<unsigned, std::set<unsigned>> CapturedSymbols;
     std::map<unsigned, std::string> Locators;
 
     ExportGraph Exports;
@@ -61,6 +72,8 @@ public:
     unsigned AddSymbol(std::string Name, unsigned Owner, const SymbolTraits &Traits = {});
     void SetName(unsigned SymbolId, std::string Name, bool KeepSpelling = false);
     void CopyName(unsigned TargetId, unsigned SourceId);
+
+    bool UseSelf(unsigned SymbolId, const std::string &FunctionText);
 
     std::size_t LengthWithNames(const std::string &Text) const;
 

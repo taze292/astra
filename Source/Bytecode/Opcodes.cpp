@@ -184,11 +184,6 @@ bool IsCall(Opcode Op)
     return Op == Opcode::Call || Op == Opcode::CallFeedback;
 }
 
-bool IsMethodLookup(Opcode Op)
-{
-    return Op == Opcode::NameCall || Op == Opcode::NameCallUserdata;
-}
-
 bool IsGenericForPrepare(Opcode Op)
 {
     return Op == Opcode::GenericForPrepare || Op == Opcode::GenericForPrepareNext ||

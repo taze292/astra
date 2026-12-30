@@ -2,7 +2,9 @@
 
 #include "ExpressionText.hpp"
 #include "Identifiers.hpp"
+#include "Literals.hpp"
 #include "Placeholders.hpp"
+#include "RegisterUse.hpp"
 #include "SourceText.hpp"
 
 namespace Astra
@@ -81,8 +83,13 @@ unsigned FieldNameIndex(const Instruction &Instr)
 
 InstructionTranslator::InstructionTranslator(FunctionState &Function)
     : Function(Function), Program(Function.Program), Proto(Function.Proto), Names(Function), Open(Function),
-      Closures(Function)
+      Closures(Function), Classes(Function)
 {
+}
+
+bool InstructionTranslator::HasUnfinishedClass() const
+{
+    return Classes.HasUnfinishedClass();
 }
 
 bool InstructionTranslator::HasUnfinishedCall() const
@@ -100,6 +107,14 @@ void InstructionTranslator::ForgetUnfinishedCall()
 std::string InstructionTranslator::Read(unsigned Register, const Instruction &Instr) const
 {
     return Function.ReadText(Register, Instr.Pc);
+}
+
+void InstructionTranslator::StartMethodCall(const Instruction &Instr, const std::string &Name)
+{
+    MethodName = Name;
+    MethodObject = Read(Instr.B, Instr);
+    MethodRegister = Instr.A;
+    IsPrivateMethod = Instr.Op == Opcode::GetPrivateField;
 }
 
 void InstructionTranslator::SetHint(const Instruction &Instr, std::string Hint)
@@ -133,6 +148,7 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
     case Opcode::FastCall2Constant:
     case Opcode::FastCall3:
     case Opcode::FastProtectedCall:
+    case Opcode::FinishConstruct:
         break;
 
     case Opcode::LoadNil:
@@ -164,7 +180,7 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
         break;
     case Opcode::GetImport:
     {
-        std::string Path = ImportText(Proto, Instr.Aux, Function.Settings);
+        std::string Path = Function.ImportText(Instr.Aux);
         SetHint(Instr, Path);
         Function.ImportPaths.insert(Path);
         Set(Path, true);
@@ -203,16 +219,15 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
     case Opcode::GetTableString:
     case Opcode::GetUserdataString:
         Names.NameMember(Instr, Proto.Constants[FieldNameIndex(Instr)].Text);
-        Set(MemberText(Read(Instr.B, Instr), Proto, FieldNameIndex(Instr), Function.Settings));
+        Set(Function.MemberText(Read(Instr.B, Instr), FieldNameIndex(Instr)));
         break;
     case Opcode::SetTableString:
     case Opcode::SetUserdataString:
-        Emit(MemberText(Read(Instr.B, Instr), Proto, FieldNameIndex(Instr), Function.Settings) + " = " +
-                 Read(Instr.A, Instr),
-             Out);
+        Emit(Function.MemberText(Read(Instr.B, Instr), FieldNameIndex(Instr)) + " = " + Read(Instr.A, Instr), Out);
         break;
     case Opcode::NewTable:
     case Opcode::DuplicateTable:
+    case Opcode::Construct:
         TranslateTable(Instr, Out);
         break;
     case Opcode::SetList:
@@ -225,9 +240,7 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
         break;
     case Opcode::NameCall:
     case Opcode::NameCallUserdata:
-        MethodName = Proto.Constants.at(FieldNameIndex(Instr)).Text;
-        MethodObject = Read(Instr.B, Instr);
-        MethodRegister = Instr.A;
+        StartMethodCall(Instr, Proto.Constants.at(FieldNameIndex(Instr)).Text);
         break;
     case Opcode::Call:
     case Opcode::CallFeedback:
@@ -275,15 +288,30 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
         TranslateConcat(Instr, Out);
         break;
 
+    case Opcode::NewClass:
+        Classes.Start(Instr, Out);
+        break;
+    case Opcode::NewClassMember:
+        Classes.FinishMethod(Out);
+        break;
+    case Opcode::GetPrivateField:
+    {
+        const std::string &Name = Classes.PrivateName(Instr);
+        if (IsMethodLookup(Instr))
+        {
+            StartMethodCall(Instr, Name);
+            break;
+        }
+        Names.NameMember(Instr, Name);
+        Set(Read(Instr.B, Instr) + "." + Name);
+        break;
+    }
+    case Opcode::SetPrivateField:
+        Emit(Read(Instr.B, Instr) + "." + Classes.PrivateName(Instr) + " = " + Read(Instr.A, Instr), Out);
+        break;
+
     case Opcode::NativeCall:
         throw Error("NATIVECALL is a runtime patch; supply original serialized bytecode");
-    case Opcode::NewClass:
-    case Opcode::NewClassMember:
-    case Opcode::Construct:
-    case Opcode::FinishConstruct:
-    case Opcode::GetPrivateField:
-    case Opcode::SetPrivateField:
-        throw Error("Experimental class bytecode is parsed, but stable Roblox has no equivalent source construct");
     default:
         throw StructureError("unhandled control instruction " + OpcodeName(Instr.Op));
     }
@@ -345,6 +373,12 @@ void InstructionTranslator::TranslateConstant(const Instruction &Instr, unsigned
 
 void InstructionTranslator::TranslateClosure(const Instruction &Instr, StatementList &Out)
 {
+    if (Classes.CreatesMethod(Instr))
+    {
+        Classes.AddMethod(Instr, Closures.Translate(Instr, Out));
+        return;
+    }
+
     unsigned Target = Function.WrittenSymbol(Instr.A, Instr.Pc);
     auto &Variable = Program.Symbols[Target];
     Variable.MustKeep = true;
@@ -398,6 +432,23 @@ void InstructionTranslator::AssignRange(const Instruction &Instr, unsigned Count
     Out.push_back(std::move(Assignment));
 }
 
+std::string InstructionTranslator::CalleeOfMethod(std::vector<std::string> &Arguments, StatementList &Out)
+{
+    if (!IsIdentifier(MethodName))
+        throw Error("NAMECALL contains a method name that cannot be expressed with colon syntax");
+    if (IsPrivateMethod || !Function.IsPrivateHere(MethodName))
+        return MethodObject + ":" + MethodName;
+
+    if (!AsSymbol(MethodObject))
+    {
+        const unsigned Object = Program.AddSymbol("Object", Function.Id, {.MustKeep = true});
+        Out.push_back(MakeAssignment(Object, MethodObject));
+        MethodObject = SymbolPlaceholder(Object);
+    }
+    Arguments.insert(Arguments.begin(), MethodObject);
+    return MethodObject + "[" + QuoteString(MethodName) + "]";
+}
+
 void InstructionTranslator::TranslateCall(const Instruction &Instr, StatementList &Out)
 {
     const bool IsMethod = !MethodName.empty() && MethodRegister == Instr.A;
@@ -411,9 +462,7 @@ void InstructionTranslator::TranslateCall(const Instruction &Instr, StatementLis
     else
         Arguments = Open.Take(Instr, FirstArgument, "CallArguments", Out);
 
-    if (IsMethod && !IsIdentifier(Method))
-        throw Error("NAMECALL contains a method name that cannot be expressed with colon syntax");
-    std::string Callee = IsMethod ? MethodObject + ":" + Method : Read(Instr.A, Instr);
+    const std::string Callee = IsMethod ? CalleeOfMethod(Arguments, Out) : Read(Instr.A, Instr);
     std::string Text = Callee + "(" + Join(Arguments) + ")";
     std::string ResultName = Names.NameCallResult(Instr, Method);
     MethodName.clear();
@@ -504,6 +553,8 @@ void InstructionTranslator::TranslateTable(const Instruction &Instr, StatementLi
     std::vector<TableField> Fields;
     if (Instr.Op == Opcode::DuplicateTable)
         Fields = TemplateFields(Proto, unsigned(Instr.D), Function.Settings);
+    else if (Instr.Op == Opcode::Construct)
+        Fields = TemplateFields(Proto, Proto.Feedback.at(Instr.Aux).Value, Function.Settings);
     Statement Table = Function.AssignRegister(Instr.A, Instr.Pc, TableText(Fields, Function.Settings));
     if (Table.Kind == StatementKind::Assign)
     {

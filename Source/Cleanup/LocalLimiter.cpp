@@ -230,7 +230,7 @@ private:
         for (unsigned SymbolId : Locals)
         {
             const auto &Variable = Function.Program.Symbols[SymbolId];
-            if (Visible + Kept <= Limit || Variable.IsCaptured || Variable.IsShared)
+            if (Visible + Kept <= Limit || Variable.IsCaptured || Variable.IsShared || Variable.IsClass)
                 continue;
             AddToTable(SymbolId);
             --Kept;

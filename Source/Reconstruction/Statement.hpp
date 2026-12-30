@@ -10,6 +10,7 @@ enum class StatementKind
     Assign,
     Raw,
     Function,
+    Class,
     Return,
     Break,
     Continue,

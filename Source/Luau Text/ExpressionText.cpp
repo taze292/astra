@@ -233,6 +233,29 @@ bool IsFunctionValue(const std::string &Text)
     return Text.starts_with("function(");
 }
 
+bool CanBeExtended(const std::string &Text)
+{
+    std::size_t NameEnd = 0;
+    if (Text.starts_with(SymbolStart))
+        NameEnd = Text.find(SymbolEnd) + 1;
+    else
+        while (NameEnd < Text.size() && IsNameCharacter(Text[NameEnd]))
+            ++NameEnd;
+    if (!Text.starts_with(SymbolStart) && !IsIdentifier(std::string_view(Text).substr(0, NameEnd)))
+        return false;
+    if (NameEnd == Text.size())
+        return true;
+    if (Text[NameEnd] == '.')
+        return IsIdentifier(std::string_view(Text).substr(NameEnd + 1));
+    return Text[NameEnd] == '[' && FindClosingBracket(Text, NameEnd) == Text.size() - 1;
+}
+
+std::string NameClass(const std::string &Text, const std::string &Name)
+{
+    const std::string_view Start = Text.starts_with("open ") ? "open class" : "class";
+    return std::string(Start) + " " + Name + Text.substr(Start.size());
+}
+
 bool IsPrefixExpression(const std::string &Text)
 {
     std::size_t Position = 0;

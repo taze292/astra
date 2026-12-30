@@ -29,6 +29,9 @@ struct Constant
     bool IsName = false;
 
     std::vector<std::pair<unsigned, int>> Entries;
+
+    unsigned PrivateFieldCount = 0;
+    unsigned PrivateMethodCount = 0;
 };
 
 struct DebugLocal
@@ -51,6 +54,13 @@ struct Capture
     unsigned Index = 0;
 };
 
+struct PrivateMember
+{
+    unsigned Index = 0;
+    bool IsMethod = false;
+    bool IsCalled = false;
+};
+
 struct Instruction
 {
     Opcode Op = Opcode::Nop;
@@ -65,6 +75,7 @@ struct Instruction
     std::vector<Capture> Captures;
 
     int JumpTarget() const;
+    PrivateMember AccessedMember() const;
 };
 
 struct Prototype

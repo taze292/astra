@@ -46,7 +46,7 @@ private:
         OpenLists.insert(&List);
         for (const auto &Current : List)
         {
-            if (Current.Text.find("function(") != std::string::npos)
+            if (Current.Kind == StatementKind::Class || Current.Text.find("function(") != std::string::npos)
                 for (unsigned SymbolId : FindSymbols(Current.Text))
                     if (IsCaptured(SymbolId))
                         Outer.Captured.insert(SymbolId);

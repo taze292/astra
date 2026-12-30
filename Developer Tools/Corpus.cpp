@@ -2,12 +2,15 @@
 #include "Bytecode.hpp"
 #include "Literals.hpp"
 #include "Luau/Compiler.h"
+#include "LuauFlags.hpp"
 #include "ToolSupport.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -236,6 +239,13 @@ void Compare(const std::string &Original, const std::string &Recompiled, FileRep
 
 // Running
 
+bool HasClassBytecode(const std::filesystem::path &Path)
+{
+    constexpr char ClassVersion = 100;
+    std::ifstream File(Path, std::ios::binary);
+    return File.get() == ClassVersion;
+}
+
 std::string Recompile(const std::string &Source, int Optimization)
 {
     Luau::CompileOptions CompilerSettings;
@@ -324,6 +334,9 @@ int main(int ArgumentCount, char **ArgumentValues)
     {
         const Arguments Parsed = ParseArguments({ArgumentValues + 1, ArgumentValues + ArgumentCount});
         std::vector<FileReport> Reports(Parsed.Inputs.size());
+        std::optional<ClassFlags> WithClasses;
+        if (std::any_of(Parsed.Inputs.begin(), Parsed.Inputs.end(), HasClassBytecode))
+            WithClasses.emplace();
         RunInParallel(Reports.size(), Parsed.Threads,
                       [&](std::size_t Index) { Reports[Index] = TestFile(Parsed.Inputs[Index], Parsed); });
         for (const auto &Report : Reports)

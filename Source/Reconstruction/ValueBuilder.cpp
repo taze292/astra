@@ -28,6 +28,8 @@ bool IsCalculation(const Instruction &Instr)
     case Opcode::CloseUpvalues:
     case Opcode::NewClosure:
     case Opcode::DuplicateClosure:
+    case Opcode::NewClass:
+    case Opcode::NewClassMember:
     case Opcode::Return:
     case Opcode::ComparePrototype:
     case Opcode::Break:

@@ -11,7 +11,7 @@ namespace Astra
 using RegisterRange = std::ranges::iota_view<unsigned, unsigned>;
 
 std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &Proto);
-bool LooksUpMethod(const Instruction &Instr);
+bool IsMethodLookup(const Instruction &Instr);
 RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto);
 
 template <typename Function> void ForEachReadRegister(const Instruction &Instr, unsigned StackEnd, Function Action)

@@ -96,6 +96,8 @@ private:
     Outcome CleanStatement(StatementEditor &List, std::size_t Index)
     {
         const auto &Current = List[Index];
+        if (Current.Kind == StatementKind::Class)
+            return MoveIntoClass(List, Index) ? Outcome::Rewritten : Outcome::Unchanged;
         if (Current.Kind != StatementKind::Assign)
             return Outcome::Unchanged;
         if (Current.Targets.size() == 3 && MoveIntoLoopHeader(List, Index))
@@ -222,7 +224,8 @@ private:
         const bool IsMember = Contains(Name, ".");
         const bool IsGlobal =
             Function.Settings.PreserveRegisters && IsIdentifier(Name) && Program.GlobalNames.contains(Name);
-        if ((!IsMember && !IsGlobal) || Contains(Name, "[") || !IsPrefixExpression(Name))
+        if ((!IsMember && !IsGlobal) || Contains(Name, "[") || !IsPrefixExpression(Name) ||
+            (IsMember && Function.IsPrivateHere(Name.substr(Name.rfind('.') + 1))))
             return false;
 
         if (IsMember)
@@ -238,27 +241,53 @@ private:
     {
         const std::size_t Start = std::string_view("function(").size();
         auto Parameters = FindSymbols(Current.Text.substr(Start, Current.Text.find(')') - Start));
-        if (!Function.Settings.MethodSyntax || Parameters.empty() || Program.GlobalNames.contains("self"))
+        if (!Function.Settings.MethodSyntax || Parameters.empty() || !Program.UseSelf(Parameters.front(), Current.Text))
             return;
-        const unsigned First = Parameters.front();
-        auto IsNamedSelf = [&](unsigned SymbolId)
-        {
-            const auto &Original = Program.Symbols[SymbolId].OriginalName;
-            return Original == "self" || Original == "Self";
-        };
-        if (!Program.Symbols[First].IsParameter || !IsNamedSelf(First))
-            return;
-        for (unsigned SymbolId : FindSymbols(Current.Text))
-            if (SymbolId != First && Program.Symbols[SymbolId].Owner != Program.Symbols[First].Owner &&
-                IsNamedSelf(SymbolId))
-                return;
 
-        Program.Symbols[First].IsSelf = true;
         Name[Name.rfind('.')] = ':';
-        std::size_t Length = SymbolPlaceholder(First).size();
+        std::size_t Length = SymbolPlaceholder(Parameters.front()).size();
         if (Current.Text.compare(Start + Length, 2, ", ") == 0)
             Length += 2;
         Current.Text.erase(Start, Length);
+    }
+
+    bool MoveIntoClass(StatementEditor &List, std::size_t Index)
+    {
+        auto &Class = List[Index];
+        if (Class.Targets.size() != 1 || Uses.ReadCount(Class.Targets[0]) != 1 || Index + 1 >= List.Size())
+            return false;
+        const std::string ClassText = SymbolPlaceholder(Class.Targets[0]);
+        const std::string ClassName = Program.Symbols[Class.Targets[0]].OriginalName;
+        const auto &Store = List[Index + 1];
+
+        std::optional<unsigned> Target;
+        if (Store.Kind == StatementKind::Assign && Store.Targets.size() == 1 && Store.Text == ClassText)
+            Target = Store.Targets[0];
+        else if (Store.Kind == StatementKind::Raw && Store.Text.ends_with(" = " + ClassText))
+        {
+            const std::string Name = Store.Text.substr(0, Store.Text.size() - ClassText.size() - 3);
+            Target = AsSymbol(Name);
+            if (Name != ClassName && !Target)
+                return false;
+        }
+        else
+            return false;
+
+        if (Target)
+        {
+            auto &Variable = Program.Symbols[*Target];
+            if (Variable.IsBoxed || (!HasNoName(Variable) && Variable.OriginalName != ClassName))
+                return false;
+            Program.SetName(*Target, ClassName, true);
+            Variable.MustKeep = true;
+            Variable.IsClass = true;
+        }
+        const bool IsOwnVariable = Store.Kind == StatementKind::Assign;
+        if (!IsOwnVariable)
+            Class.Text = NameClass(Class.Text, Target ? SymbolPlaceholder(*Target) : ClassName);
+        Class.Targets = Store.Targets;
+        List.Remove(Index + 1);
+        return true;
     }
 
     bool MoveIntoReturn(StatementEditor &List, std::size_t Index)
@@ -368,6 +397,8 @@ private:
                 return false;
             if (CountOccurrences(User.Text, Name, 2) != 1)
                 continue;
+            if (User.Kind == StatementKind::Class && !CanBeExtended(Current.Text))
+                return false;
             if (NestingDepth(Current.Text) + NestingDepth(User.Text) >= MaxInlineNesting)
                 return false;
             std::size_t End = User.Text.find(Name) + Name.size();
@@ -394,7 +425,8 @@ private:
         const std::string Name = SymbolPlaceholder(Target);
         const std::size_t Start = User.Text.find(Name);
         if (Start == std::string::npos || User.Kind == StatementKind::While || User.Kind == StatementKind::Function ||
-            CountOccurrences(User.Text, Name, 2) != 1)
+            CountOccurrences(User.Text, Name, 2) != 1 ||
+            (User.Kind == StatementKind::Class && !CanBeExtended(Current.Text)))
             return false;
         const std::size_t End = Start + Name.size();
         const std::string Before = User.Text.substr(0, Start);
@@ -461,6 +493,8 @@ private:
 
     bool CanRunAfter(const Statement &Value, const Statement &User, const std::string &Before) const
     {
+        if (User.Kind == StatementKind::Class)
+            return true;
         const auto Symbols = FindSymbols(Value.Text);
         if (Value.IsPure &&
             std::all_of(Symbols.begin(), Symbols.end(), [&](unsigned SymbolId) { return Function.IsStable(SymbolId); }))

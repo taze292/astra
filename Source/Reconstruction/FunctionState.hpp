@@ -25,6 +25,14 @@ struct Upvalue
     std::string Box;
     std::string Name;
     bool IsReference = false;
+    unsigned Class = None;
+};
+
+struct UnfinishedClass
+{
+    unsigned Register = None;
+    unsigned SymbolId = None;
+    unsigned Id = None;
 };
 
 struct FinishedClosure
@@ -82,6 +90,9 @@ public:
 
     unsigned ExportFrame = None;
 
+    unsigned InnermostClass = None;
+    UnfinishedClass NewClass;
+
     FunctionState(ProgramState &Program, unsigned PrototypeId, std::vector<Upvalue> Upvalues, unsigned Depth);
 
     unsigned NodeAt(unsigned Pc) const;
@@ -102,6 +113,9 @@ public:
     bool IsMultiValueSymbol(unsigned SymbolId) const;
 
     std::vector<unsigned> OuterVariablesOf(unsigned LoopPc) const;
+    bool IsPrivateHere(const std::string &Name) const;
+    std::string MemberText(const std::string &Object, unsigned NameIndex) const;
+    std::string ImportText(std::uint32_t Path) const;
 
     void StartAgain();
     void UseSafeCaptures();

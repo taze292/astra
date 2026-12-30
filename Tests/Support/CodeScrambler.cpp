@@ -219,7 +219,8 @@ std::string ScrambleBytecode(const std::string &Bytecode, std::uint32_t Seed, co
     Options Reading;
     Reading.Encoding = OpcodeEncoding::Plain;
     const Chunk Parsed = ReadBytecode(Bytecode, Reading);
-    if (Parsed.Version < 12 || Parsed.Version > 14)
+    constexpr unsigned ClassVersion = 100;
+    if (Parsed.Version != ClassVersion && (Parsed.Version < 12 || Parsed.Version > 14))
         throw std::runtime_error("Scrambling this version of the bytecode is not supported");
 
     ByteReader Reader(Bytecode);

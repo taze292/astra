@@ -73,7 +73,10 @@ private:
 
         std::vector<std::string> Entries;
         for (std::size_t Index = 0; Index < Function.Upvalues.size(); ++Index)
-            Entries.push_back(DescribeUpvalue(Index));
+            if (!IsOnlyForPrivateMembers(Index))
+                Entries.push_back(DescribeUpvalue(Index));
+        if (Entries.empty())
+            return;
         if (Settings.CompactUpvalues)
             WriteLine("-- Upvalues: " + Join(Entries));
         else
@@ -86,6 +89,14 @@ private:
             WriteLine("]]--");
         }
         AddBlankLines(Output, Settings);
+    }
+
+    bool IsOnlyForPrivateMembers(std::size_t Upvalue) const
+    {
+        const auto &Code = Function.Proto.Instructions;
+        return Function.Upvalues[Upvalue].Class != None &&
+               std::none_of(Code.begin(), Code.end(), [&](const Instruction &Instr)
+                            { return Instr.Op == Opcode::GetUpvalue && Instr.B == Upvalue; });
     }
 
     std::string DescribeUpvalue(std::size_t Index) const

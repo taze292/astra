@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Cases/TestCase.hpp"
+
 #include <functional>
 #include <string>
 #include <string_view>
@@ -20,4 +22,6 @@ std::string CompileLuau(const std::string &Source, int Optimization = 1, int Deb
 
 std::string RunBytecode(const std::string &Bytecode, void (*Prepare)(lua_State *) = nullptr);
 std::string RunSource(const std::string &Source);
+
+void TestAllLevels(const SourceCase &Case);
 }

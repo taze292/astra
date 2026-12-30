@@ -4,6 +4,7 @@
 #include "InstructionTranslator.hpp"
 #include "LoopAnalysis.hpp"
 #include "Placeholders.hpp"
+#include "RegisterUse.hpp"
 #include "SourceText.hpp"
 
 namespace Astra
@@ -122,6 +123,8 @@ private:
                 BuildNativeLoop(Node, Native->second, State.Body);
                 Node = Native->second;
             }
+            else if (Instr.Op == Opcode::NewClass)
+                Node = BuildClass(Node, State.Body);
             else
                 BuildState(Node, State.Body);
             if (Instr.Op != Opcode::Return)
@@ -144,7 +147,7 @@ private:
             BuildGenericPrepare(Instr, Out);
         else if (Instr.Op == Opcode::GenericForLoop)
             BuildGenericNext(Instr, Out);
-        else if (IsMethodLookup(Instr.Op))
+        else if (IsMethodLookup(Instr))
             BuildMethodCall(Node, Out);
         else
         {
@@ -252,6 +255,15 @@ private:
         Out.push_back(std::move(Advance));
         AddRaw(Read(Tail, 2) + " = " + Read(Tail, 3), Out);
         GoToEither(HasNext, Tail.JumpTarget(), int(Tail.NextPc), Out);
+    }
+
+    unsigned BuildClass(unsigned Node, StatementList &Out)
+    {
+        Translator.Translate(Proto.Instructions[Node], Out);
+        while (Translator.HasUnfinishedClass() && Node + 1 < Proto.Instructions.size())
+            Translator.Translate(Proto.Instructions[++Node], Out);
+        GoTo(int(Proto.Instructions[Node].NextPc), Out);
+        return Node;
     }
 
     void BuildMethodCall(unsigned Node, StatementList &Out)

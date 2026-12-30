@@ -132,4 +132,34 @@ std::string RunSource(const std::string &Source)
 {
     return RunBytecode(CompileLuau(Source));
 }
+
+void TestAllLevels(const SourceCase &Case)
+{
+    for (int Optimization : {0, 1, 2})
+        for (int Debug : {0, 2})
+            for (bool UseStateMachine : {false, true})
+            {
+                const std::string Level = " (optimization " + std::to_string(Optimization) + ", debug " +
+                                          std::to_string(Debug) + (UseStateMachine ? ", state machine)" : ")");
+                RunTest(Case.Name + Level,
+                        [&]()
+                        {
+                            const std::string Bytecode = CompileLuau(Case.Source, Optimization, Debug);
+                            Options Settings;
+                            Settings.ForceStateMachine = UseStateMachine;
+                            Settings.AllowFallback = UseStateMachine;
+                            const Result Output = Decompile(Bytecode, Settings);
+
+                            Check(!Contains(Output.Source, ";"), "Has a semicolon:\n" + Output.Source);
+                            Check(!Contains(Output.Source, "end)("),
+                                  "Calls a function right where it is written:\n" + Output.Source);
+                            if (!UseStateMachine && Case.Name.starts_with("cf_"))
+                                Check(Output.StateMachineFunctions == 0, "Needs a state machine:\n" + Output.Source);
+
+                            const std::string Recompiled = CompileLuau(Output.Source, Optimization, Debug);
+                            Check(RunBytecode(Recompiled) == RunBytecode(Bytecode),
+                                  "Does something else:\n" + Output.Source);
+                        });
+            }
+}
 }

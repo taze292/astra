@@ -3,6 +3,7 @@
 namespace Astra::Tests
 {
 void TestLanguage();
+void TestClasses();
 void TestControlFlow();
 void TestEndlessLoops();
 void TestOutput();

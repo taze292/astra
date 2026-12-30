@@ -246,6 +246,11 @@ int Instruction::JumpTarget() const
     return -1;
 }
 
+PrivateMember Instruction::AccessedMember() const
+{
+    return {Aux & 255, (Aux >> 8 & 1) != 0, (Aux >> 9 & 1) != 0};
+}
+
 void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, const Options &Settings)
 {
     for (unsigned PrototypeId = 0; PrototypeId < Parsed.Prototypes.size(); ++PrototypeId)

@@ -139,6 +139,9 @@ private:
         case StatementKind::Function:
             WriteLine(Current.Text);
             break;
+        case StatementKind::Class:
+            WriteClass(Current);
+            break;
         case StatementKind::Return:
             WriteReturn(Current);
             break;
@@ -161,6 +164,18 @@ private:
             WriteBlock("do", Current);
             break;
         }
+    }
+
+    void WriteClass(const Statement &Current)
+    {
+        if (Current.Targets.empty())
+        {
+            WriteLine(Current.Text);
+            return;
+        }
+        const unsigned SymbolId = Current.Targets[0];
+        const std::string Start = Declare(SymbolId) ? "local " : "";
+        WriteLine(Start + NameClass(Current.Text, SymbolPlaceholder(SymbolId)));
     }
 
     void WriteReturn(const Statement &Current)

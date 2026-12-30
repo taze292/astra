@@ -123,6 +123,7 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
         switch (Instr.Op)
         {
         case Opcode::NewTable:
+        case Opcode::NewClass:
             Output = MakeValue(ValueKind::Table, ++TableCount);
             break;
         case Opcode::LoadNumber:
@@ -132,6 +133,9 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
         case Opcode::LoadConstant:
         case Opcode::GetImport:
             Output = MakeConstant(Proto, unsigned(Instr.D));
+            break;
+        case Opcode::Construct:
+            Output = MakeConstant(Proto, Proto.Feedback[Instr.Aux].Value);
             break;
         case Opcode::LoadConstantExtended:
             Output = MakeConstant(Proto, Instr.Aux);
@@ -164,6 +168,10 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
 
         case Opcode::SetTableString:
             AddWrite(Instr.B, Register(Instr.A), StringKey(Instr.Aux));
+            break;
+        case Opcode::NewClassMember:
+            if (Instr.B == 0)
+                AddWrite(Instr.A, Register(Instr.C), StringKey(Instr.Aux));
             break;
         case Opcode::SetUserdataString:
             AddWrite(Instr.B, Register(Instr.A), StringKey(Instr.Aux & 65535));
@@ -208,13 +216,12 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
             break;
         }
 
-        bool IsMethodLookup = Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata;
         for (unsigned Written : WrittenRegisters(Instr, Proto))
         {
             Value Content = MakeValue(ValueKind::Unknown);
             if (Written == Instr.A)
                 Content = Output;
-            else if (IsMethodLookup && Written == Instr.A + 1)
+            else if (IsMethodLookup(Instr) && Written == Instr.A + 1)
                 Content = Register(Instr.B);
             Define(WriteSymbols.At(Node, Written), std::move(Content), FrameId, Instr.Pc);
         }

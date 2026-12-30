@@ -272,7 +272,9 @@ private:
         {
             const std::size_t Start = Reader.Position();
             Proto.Constants.push_back(ReadConstant(Proto, PrototypeId));
-            Known.push_back(Reader.BytesSince(Start));
+            const bool CanRepeat = Proto.Constants.back().Kind == ConstantKind::ClassShape;
+            if (!CanRepeat)
+                Known.push_back(Reader.BytesSince(Start));
         }
 
         std::ranges::sort(Known);
@@ -390,6 +392,8 @@ private:
         if (PrivateProperties > PropertyCount || PrivateMethods > MethodCount)
             Reader.Fail("invalid number of private class members");
 
+        Value.PrivateFieldCount = PrivateProperties;
+        Value.PrivateMethodCount = PrivateMethods;
         PropertyCount -= PrivateProperties;
         MethodCount -= PrivateMethods;
         for (unsigned Index = 0; Index < PropertyCount + MethodCount; ++Index)
@@ -504,15 +508,21 @@ private:
             const unsigned Value = Reader.ReadVarInt();
             if (Kind == unsigned(FeedbackKind::Construct))
             {
-                if (Parsed.Version != ClassVersion || Value >= Proto.Constants.size() ||
-                    (Proto.Constants[Value].Kind != ConstantKind::Table &&
-                     Proto.Constants[Value].Kind != ConstantKind::TableWithConstants))
+                if (Parsed.Version != ClassVersion || !IsTableTemplate(Proto, Value))
                     Reader.Fail("invalid feedback table");
             }
             else if (Kind != unsigned(FeedbackKind::CallTarget))
                 Reader.Fail("unknown feedback slot kind");
             Proto.Feedback.push_back({FeedbackKind(Kind), Value});
         }
+    }
+
+    static bool IsTableTemplate(const Prototype &Proto, unsigned Index)
+    {
+        if (Index >= Proto.Constants.size())
+            return false;
+        const ConstantKind Kind = Proto.Constants[Index].Kind;
+        return Kind == ConstantKind::Table || Kind == ConstantKind::TableWithConstants;
     }
 };
 

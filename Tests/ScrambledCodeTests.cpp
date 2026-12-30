@@ -1,4 +1,5 @@
 #include "Astra/Decompiler.hpp"
+#include "Cases/ClassCases.hpp"
 #include "Cases/ControlFlowCases.hpp"
 #include "Cases/EvaluationCases.hpp"
 #include "Cases/GeneratedCases.hpp"
@@ -9,6 +10,7 @@
 #include "Cases/StatementCases.hpp"
 #include "Cases/StructureCases.hpp"
 #include "CodeScrambler.hpp"
+#include "LuauFlags.hpp"
 #include "TestGroups.hpp"
 #include "TestSupport.hpp"
 #include "ToolSupport.hpp"
@@ -96,6 +98,13 @@ template <typename Case> void Append(std::vector<Case> &All, std::vector<Case> M
 
 void TestScrambledCode()
 {
+    if (Tools::ClassFlags::AreAvailable())
+    {
+        const Tools::ClassFlags WithClasses;
+        for (unsigned Index = 0; Index < ClassCases.size(); ++Index)
+            TestScrambled(ClassCases[Index], Index);
+    }
+
     std::vector<SourceCase> Sources = EvaluationCases;
     Append(Sources, OpenCallCases);
     Append(Sources, ControlFlowCases());

@@ -14,7 +14,7 @@ bool CanDeclare(const Statement &Current, unsigned SymbolId)
 {
     if (std::find(Current.Targets.begin(), Current.Targets.end(), SymbolId) == Current.Targets.end())
         return false;
-    if (Current.Kind == StatementKind::For)
+    if (Current.Kind == StatementKind::For || Current.Kind == StatementKind::Class)
         return true;
     return Current.Kind == StatementKind::Assign &&
            (IsFunctionValue(Current.Text) || Current.Text.find(SymbolPlaceholder(SymbolId)) == std::string::npos);

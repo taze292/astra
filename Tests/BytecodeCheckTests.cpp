@@ -215,7 +215,7 @@ void TestClosures()
     CheckRefused({Child, Parent}, "DUPCLOSURE cannot capture a reference");
 }
 
-void TestClasses()
+void TestImpossibleClasses()
 {
     const std::string ClassName = MakeConstant(ConstantKind::String, ClassString);
     const std::string MemberName = MakeConstant(ConstantKind::String, MemberString);
@@ -297,7 +297,7 @@ void TestBytecodeChecks()
     RunTest("Impossible registers", TestRegisters);
     RunTest("Impossible constants", TestConstants);
     RunTest("Impossible closures", TestClosures);
-    RunTest("Impossible classes", TestClasses);
+    RunTest("Impossible classes", TestImpossibleClasses);
     RunTest("Class formats", TestClassFormats);
     for (unsigned Version = 3; Version <= 14; ++Version)
         RunTest("Later import (version " + std::to_string(Version) + ")", [&]() { TestLaterImport(Version); });

@@ -134,7 +134,6 @@ bool IsFastCall(Opcode Op);
 bool IsJump(Opcode Op);
 bool IsConditionalJump(Opcode Op);
 bool IsCall(Opcode Op);
-bool IsMethodLookup(Opcode Op);
 bool IsGenericForPrepare(Opcode Op);
 bool IsLoopInstruction(Opcode Op);
 bool FallsThrough(Opcode Op);

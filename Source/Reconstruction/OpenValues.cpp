@@ -61,7 +61,7 @@ bool OpenValues::CanKeep(const Instruction &Producer) const
     if (Function.UsesStateMachine || Node >= Instructions.size())
         return false;
 
-    bool HasMethod = IsMethodLookup(Instructions[Node].Op);
+    bool HasMethod = IsMethodLookup(Instructions[Node]);
     if (HasMethod)
     {
         const auto &Method = Instructions[Node];

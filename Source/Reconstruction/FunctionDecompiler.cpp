@@ -41,6 +41,12 @@ void FunctionDecompiler::NameFirstParameterSelf()
     First.OriginalName = "Self";
 }
 
+void FunctionDecompiler::UseSelf(const std::string &Text)
+{
+    if (!State.Parameters.empty())
+        State.Program.UseSelf(State.Parameters.front(), Text);
+}
+
 std::string FunctionDecompiler::ParameterList() const
 {
     std::vector<std::string> Names;

@@ -61,10 +61,12 @@ auto Source = Result.Source;
 
 Astra reads serialized Luau versions 1–14, type metadata 1–3, and the experimental version-100 envelope. That is the output of every Luau release from 0.501 through 0.751 (the newest release as of 2026-12-23) and `master`; [LuauVersions.json](<../Developer Tools/Parity/Data/LuauVersions.json>) lists each release with its bytecode range. Version-100 bytecode from Luau 0.732–0.734 needs `legacy-class-opcodes=true`. Bytecode v1–2 legacy opcodes (`FORGLOOP_NEXT`, `FORGLOOP_INEXT`, `JUMPIFEQK`, `JUMPIFNOTEQK`) are translated to their current forms.
 
+Luau's experimental classes come back as `class` blocks with their fields, methods, constructors, inheritance and private members. Bytecode does not store the names of private fields, so Astra picks them from getters, setters and constructors, or writes `_Field1`. Compiling the result needs a Luau that has classes turned on.
+
 For byte-parity testing, `parity=true` (`--parity`) writes output with no header, comments, or locators, meant to recompile to the original bytecode. The [parity check](<../Developer Tools/Parity/README.md>) compares the two, and ignores line numbers and the order of the string table.
 
 Original comments, formatting, stripped identifiers, and source types are not recoverable exactly. Unsupported bytecode, invalid metadata, and exceeded processing limits are reported as errors. `AllowFallback=false` is the default: a reconstruction failure returns an error instead of an inserted state machine. Developers can explicitly enable fallback for diagnosis. `--stats` reports the number of fallback functions.
 
-Astra refuses bytecode that Luau's compiler could not have written. This finds most damaged files, but not all: a changed number or a changed letter in a text is still valid bytecode. `--no-strict-checks` turns these checks off for bytecode that was made by hand or by another program.
+Astra refuses bytecode that Luau's compiler could not have written. This finds most damaged files, but not all: a changed number or a changed letter in a text is still valid bytecode. `--no-strict-checks` turns these checks off for bytecode that was made by hand or by another program, such as an obfuscator that shuffled the instructions.
 
 Debug-stack inspection, closure identity, environment manipulation, and undefined table-order/length behavior are outside the equivalence guarantee. Review recovered code before relying on its behavior.

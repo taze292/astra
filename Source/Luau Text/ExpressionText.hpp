@@ -27,6 +27,9 @@ bool IsLiteral(const std::string &Text);
 
 bool IsFunctionValue(const std::string &Text);
 
+bool CanBeExtended(const std::string &Text);
+std::string NameClass(const std::string &Text, const std::string &Name);
+
 bool IsPrefixExpression(const std::string &Text);
 
 bool IsMultiValueExpression(const std::string &Text);

@@ -1,7 +1,9 @@
 #include "FunctionState.hpp"
 
 #include "CaptureAnalysis.hpp"
+#include "Literals.hpp"
 #include "Placeholders.hpp"
+#include "SourceText.hpp"
 #include "TypeNames.hpp"
 #include "VariableRecovery.hpp"
 
@@ -170,6 +172,27 @@ std::vector<unsigned> FunctionState::OuterVariablesOf(unsigned LoopPc) const
     return Found == OuterVariables.end() ? std::vector<unsigned>() : Found->second;
 }
 
+bool FunctionState::IsPrivateHere(const std::string &Name) const
+{
+    return InnermostClass != None && LooksPrivate(Name);
+}
+
+std::string FunctionState::MemberText(const std::string &Object, unsigned NameIndex) const
+{
+    const auto &Name = Proto.Constants.at(NameIndex);
+    if (Name.Kind == ConstantKind::String && IsPrivateHere(Name.Text))
+        return Object + "[" + QuoteString(Name.Text) + "]";
+    return Astra::MemberText(Object, Proto, NameIndex, Settings);
+}
+
+std::string FunctionState::ImportText(std::uint32_t Path) const
+{
+    std::string Text = GlobalText(Proto, (Path >> 20) & 1023);
+    for (unsigned Position = 1; Position < Path >> 30; ++Position)
+        Text = MemberText(Text, (Path >> (20 - 10 * Position)) & 1023);
+    return Text;
+}
+
 // Trying again in another way
 
 void FunctionState::StartAgain()
@@ -180,6 +203,7 @@ void FunctionState::StartAgain()
     NeedsResults = false;
     NeedsResultBase = false;
     NeedsArguments = false;
+    NewClass = {};
     CanReuseClosures = true;
 }
 

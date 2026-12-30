@@ -43,11 +43,12 @@ FindInLuau(HasCallFeedbackFlag "LUAU_FASTFLAGVARIABLE[(]LuauEmitCallFeedback")
 
 target_compile_definitions(AstraTests PRIVATE
     ASTRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    ASTRA_LUAU_DIR="${ASTRA_LUAU_DIR}"
     LUAU_HAS_ENCODER=${HasEncoder}
     LUAU_HAS_CALL_FEEDBACK_FLAG=${HasCallFeedbackFlag})
 
 foreach(Group
-        Language ControlFlow EndlessLoops Output Locators Tables Options
+        Language Classes ControlFlow EndlessLoops Output Locators Tables Options
         InlineFunctions BytecodeChecks DamagedBytecode CanonicalForm BridgeScript Regressions
         ScrambledCode RandomGraphs)
     add_test(NAME ${Group} COMMAND AstraTests ${Group})

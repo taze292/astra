@@ -165,8 +165,20 @@ private:
             }
             break;
         case ConstantKind::ClassShape:
-            throw Error("Classes are not supported here");
+            MapClassShape();
+            break;
         }
+    }
+
+    void MapClassShape()
+    {
+        ReadNumber(Field::ConstantReference);
+        const unsigned PrivateFields = ReadByte(Field::ConstantValue);
+        const unsigned PrivateMethods = ReadByte(Field::ConstantValue);
+        const unsigned FieldCount = ReadNumber(Field::ConstantValue);
+        const unsigned MethodCount = ReadNumber(Field::ConstantValue);
+        for (unsigned Count = FieldCount + MethodCount - PrivateFields - PrivateMethods; Count; --Count)
+            ReadNumber(Field::ConstantReference);
     }
 
     void MapDebugInformation(unsigned CodeSize)

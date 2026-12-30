@@ -29,7 +29,10 @@ public:
             if (Use.First != 0)
                 continue;
             Use.First = Position;
-            SymbolsByFunction[Program.Symbols[SymbolId].Owner].push_back(SymbolId);
+            const auto &Variable = Program.Symbols[SymbolId];
+            SymbolsByFunction[Variable.Owner].push_back(SymbolId);
+            if (Variable.IsClass)
+                ClassNames.insert(BaseName(Variable));
         }
         for (const auto &[Function, SymbolIds] : SymbolsByFunction)
             AssignInFunction(Function);
@@ -40,6 +43,7 @@ private:
     const Options &Settings;
     std::map<unsigned, std::vector<unsigned>> SymbolsByFunction;
     std::map<unsigned, std::set<std::string>> UsedNames;
+    std::set<std::string> ClassNames;
 
     struct UseRange
     {
@@ -77,9 +81,12 @@ private:
                 Used.insert("self");
 
         Counters Last;
+        AssignClassNames(Function, Found->second, Used, Last);
         for (unsigned SymbolId : Found->second)
         {
             auto &Variable = Program.Symbols[SymbolId];
+            if (Variable.IsClass)
+                continue;
             if (Variable.IsSelf)
                 Variable.Name = "self";
             else if (Variable.IsUnused && !Program.GlobalNames.contains("_"))
@@ -98,6 +105,58 @@ private:
                     Variable.Name = Program.Symbols[Variable.Table].Name + "." + Variable.Name;
             }
         }
+    }
+
+    void AssignClassNames(unsigned Function, const std::vector<unsigned> &SymbolIds, std::set<std::string> &Used,
+                          Counters &Last)
+    {
+        std::map<std::string, std::size_t> NameEnds;
+        std::set<std::string> OuterNames;
+        for (unsigned SymbolId : SymbolIds)
+        {
+            auto &Variable = Program.Symbols[SymbolId];
+            if (!Variable.IsClass)
+                continue;
+            if (OuterNames.empty())
+                OuterNames = FindOuterNames(Function);
+            const std::string Name = BaseName(Variable);
+            auto Previous = NameEnds.find(Name);
+            const bool IsFree = Previous == NameEnds.end() || Previous->second < Uses[SymbolId].First;
+            Variable.Name = IsFree && !OuterNames.contains(Name) ? Name : FreeName(Variable, Used, Last);
+            Used.insert(Variable.Name);
+            NameEnds[Variable.Name] = Uses[SymbolId].Last;
+        }
+        Used.insert(ClassNames.begin(), ClassNames.end());
+    }
+
+    std::set<std::string> FindOuterNames(unsigned Function) const
+    {
+        std::set<std::string> Names;
+        std::set<unsigned> Visited;
+        AddGlobals(Function, Names, Visited);
+        if (auto Captured = Program.CapturedSymbols.find(Function); Captured != Program.CapturedSymbols.end())
+            for (unsigned SymbolId : Captured->second)
+                Names.insert(Program.Symbols[SymbolId].Name);
+        return Names;
+    }
+
+    void AddGlobals(unsigned Function, std::set<std::string> &Names, std::set<unsigned> &Visited) const
+    {
+        if (!Visited.insert(Function).second)
+            return;
+        const auto &Proto = Program.Bytecode.Prototypes[Function];
+        for (const auto &Instr : Proto.Instructions)
+        {
+            if (Instr.Op == Opcode::GetGlobal || Instr.Op == Opcode::SetGlobal)
+                Names.insert(Proto.Constants[Instr.Aux].Text);
+            if (Instr.Op == Opcode::GetImport)
+                Names.insert(Proto.Constants[(Instr.Aux >> 20) & 1023].Text);
+        }
+        for (const auto &Value : Proto.Constants)
+            if (Value.Kind == ConstantKind::Closure)
+                AddGlobals(Value.Index, Names, Visited);
+        for (unsigned Child : Proto.Children)
+            AddGlobals(Child, Names, Visited);
     }
 
     std::string NameOfEndedLoop(unsigned SymbolId, const Counters &Last) const

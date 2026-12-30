@@ -1,6 +1,7 @@
 #include "NameHints.hpp"
 
 #include "Identifiers.hpp"
+#include "RegisterUse.hpp"
 
 #include <algorithm>
 #include <map>
@@ -233,7 +234,7 @@ std::string NameHints::FindStringArgument(const Instruction &Call, unsigned Regi
     for (unsigned Node = Function.NodeAt(Call.Pc); Node-- > 0;)
     {
         const auto &Load = Function.Proto.Instructions[Node];
-        if (Load.Op == Opcode::NameCall || IsFastCall(Load.Op))
+        if (IsMethodLookup(Load) || IsFastCall(Load.Op))
             continue;
         if (Load.Op != Opcode::LoadConstant || Load.A != Register)
             return {};

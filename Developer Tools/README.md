@@ -12,6 +12,8 @@ Programs and scripts that help with working on Astra. None of them are needed to
 ./Build/Release/astra.exe Test.luac --disassemble
 ```
 
+`Examples/Classes.luau` shows Luau's new classes, and `Examples/Metatables.luau` the classic way with metatables. `AstraCompile` turns the new classes on by itself when a script needs them.
+
 ## Check many files
 
 `AstraCorpus` decompiles every file of a folder, compiles the results again, and compares them with the originals. It also counts things that make code hard to read, such as `Value12`:

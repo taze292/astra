@@ -15,6 +15,7 @@ struct Group
 
 const Group Groups[] = {
     {"Language", TestLanguage},
+    {"Classes", TestClasses},
     {"ControlFlow", TestControlFlow},
     {"EndlessLoops", TestEndlessLoops},
     {"Output", TestOutput},

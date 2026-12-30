@@ -32,12 +32,13 @@ struct Paragraph
 
 bool HasFunction(const Statement &Current)
 {
-    return Current.Kind == StatementKind::Function || Current.Text.find("function(") != std::string::npos;
+    return Current.Kind == StatementKind::Function || Current.Kind == StatementKind::Class ||
+           Current.Text.find("function(") != std::string::npos;
 }
 
 bool IsFunctionDefinition(const Statement &Current)
 {
-    return Current.Kind == StatementKind::Function ||
+    return Current.Kind == StatementKind::Function || Current.Kind == StatementKind::Class ||
            (Current.Kind == StatementKind::Assign && IsFunctionValue(Current.Text));
 }
 

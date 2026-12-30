@@ -1,5 +1,6 @@
 #include "ClosureTranslator.hpp"
 
+#include "ClassMembers.hpp"
 #include "FunctionDecompiler.hpp"
 #include "Identifiers.hpp"
 #include "Placeholders.hpp"
@@ -81,12 +82,19 @@ std::string ClosureTranslator::Translate(const Instruction &Instr, StatementList
 
     std::vector<Upvalue> Captures;
     for (const auto &Taken : Instr.Captures)
+    {
         Captures.push_back(TranslateCapture(Closure, Taken, Out));
+        for (unsigned SymbolId : FindSymbols(Captures.back().Value))
+            Program.CapturedSymbols[Closure.PrototypeId].insert(SymbolId);
+    }
 
     FunctionDecompiler Nested(Program, Closure.PrototypeId, std::move(Captures), Function.Depth + 1);
     unsigned Target = Function.WrittenSymbol(Instr.A, Instr.Pc);
     if (Program.ShouldFindExports())
         Program.Exports.AddClosure(Target, Nested.ExportFrame(), Function.ExportFrame, Instr.Pc);
+    const Instruction *Member = FindNewMember(Instr, Proto);
+    const bool IsClassMethod = Member && Member->A == Function.NewClass.Register;
+    Nested.SetInnermostClass(IsClassMethod ? Function.NewClass.Id : Function.InnermostClass);
     if (IsMethodDefinition(Closure))
         Nested.NameFirstParameterSelf();
 
@@ -105,6 +113,8 @@ std::string ClosureTranslator::Translate(const Instruction &Instr, StatementList
         }
     }
     Text += "\n" + Body + "end";
+    if (IsClassMethod)
+        Nested.UseSelf(Text);
 
     if (Closure.SelfSymbol == None || Closure.SelfSymbol == Target)
         return Text;
@@ -128,6 +138,14 @@ Upvalue ClosureTranslator::TranslateCapture(NewClosure &Closure, const Capture &
     }
 
     const unsigned Register = Taken.Index;
+    if (Taken.Kind == CaptureKind::Value && Register == Function.NewClass.Register)
+    {
+        Captured.Value = SymbolPlaceholder(Function.NewClass.SymbolId);
+        Captured.Class = Function.NewClass.Id;
+        Captured.Name = Program.Classes[Captured.Class].Name;
+        return Captured;
+    }
+
     const bool IsItself = Register == Instr.A;
     unsigned SymbolId = IsItself ? Function.WrittenSymbol(Register, Instr.Pc) : Function.ReadSymbol(Register, Instr.Pc);
     Captured.Name = Program.Symbols[SymbolId].Name;
@@ -251,13 +269,18 @@ bool ClosureTranslator::IsMethodDefinition(const NewClosure &Closure) const
     if (!Child.ParameterCount || !Child.Locals.empty() || Next >= Proto.Instructions.size())
         return false;
     const auto &Store = Proto.Instructions[Next];
-    if (Store.Op != Opcode::SetTableString || Store.A != Closure.Instr.A)
+    const bool IsClassMember = FindNewMember(Closure.Instr, Proto) != nullptr;
+    if (IsClassMember && Store.B == 0 && Proto.Constants[Store.Aux].Text.starts_with("__"))
+        return true;
+    if (!IsClassMember && (Store.Op != Opcode::SetTableString || Store.A != Closure.Instr.A))
         return false;
     return std::any_of(Child.Instructions.begin(), Child.Instructions.end(),
                        [](const Instruction &Instr)
                        {
-                           return Instr.B == 0 && (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::SetTableString ||
-                                                   Instr.Op == Opcode::GetTableString);
+                           return Instr.B == 0 &&
+                                  (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::SetTableString ||
+                                   Instr.Op == Opcode::GetTableString || Instr.Op == Opcode::GetPrivateField ||
+                                   Instr.Op == Opcode::SetPrivateField);
                        });
 }
 }

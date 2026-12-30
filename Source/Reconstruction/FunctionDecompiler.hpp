@@ -13,6 +13,12 @@ public:
     FunctionDecompiler(ProgramState &Program, unsigned PrototypeId, std::vector<Upvalue> Upvalues, unsigned Depth);
 
     void NameFirstParameterSelf();
+    void UseSelf(const std::string &Text);
+
+    void SetInnermostClass(unsigned Id)
+    {
+        State.InnermostClass = Id;
+    }
 
     std::string ParameterList() const;
 

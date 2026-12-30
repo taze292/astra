@@ -63,6 +63,22 @@ void ProgramState::CopyName(unsigned TargetId, unsigned SourceId)
     Target.IsDebugName = Source.IsDebugName;
 }
 
+bool ProgramState::UseSelf(unsigned SymbolId, const std::string &FunctionText)
+{
+    auto IsNamedSelf = [](const Symbol &Variable)
+    {
+        return Variable.OriginalName == "self" || Variable.OriginalName == "Self";
+    };
+    auto &Variable = Symbols[SymbolId];
+    if (!Variable.IsParameter || !IsNamedSelf(Variable) || GlobalNames.contains("self"))
+        return false;
+    for (unsigned OtherId : FindSymbols(FunctionText))
+        if (OtherId != SymbolId && Symbols[OtherId].Owner != Variable.Owner && IsNamedSelf(Symbols[OtherId]))
+            return false;
+    Variable.IsSelf = true;
+    return true;
+}
+
 std::size_t ProgramState::LengthWithNames(const std::string &Text) const
 {
     std::size_t Length = Text.size();

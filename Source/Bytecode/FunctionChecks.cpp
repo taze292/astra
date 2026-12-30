@@ -247,7 +247,7 @@ private:
         for (std::size_t Node = 0; Node < Instructions.size(); ++Node)
         {
             const Instruction &Instr = Instructions[Node];
-            if (LooksUpMethod(Instr))
+            if (IsMethodLookup(Instr))
             {
                 const bool IsCalled = Node + 1 < Instructions.size() && IsCall(Instructions[Node + 1].Op) &&
                                       Instructions[Node + 1].A == Instr.A && Instructions[Node + 1].B != 1;

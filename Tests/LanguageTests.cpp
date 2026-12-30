@@ -4,6 +4,7 @@
 #include "Luau/Common.h"
 #include "Luau/Compiler.h"
 #include "LuauCompatibility.hpp"
+#include "LuauFlags.hpp"
 #include "TestGroups.hpp"
 #include "TestSupport.hpp"
 
@@ -13,68 +14,10 @@ namespace Astra::Tests
 {
 namespace
 {
-void TestAllLevels(const SourceCase &Case)
-{
-    for (int Optimization : {0, 1, 2})
-        for (int Debug : {0, 2})
-            for (bool UseStateMachine : {false, true})
-            {
-                const std::string Level = " (optimization " + std::to_string(Optimization) + ", debug " +
-                                          std::to_string(Debug) + (UseStateMachine ? ", state machine)" : ")");
-                RunTest(Case.Name + Level,
-                        [&]()
-                        {
-                            const std::string Bytecode = CompileLuau(Case.Source, Optimization, Debug);
-                            Options Settings;
-                            Settings.ForceStateMachine = UseStateMachine;
-                            Settings.AllowFallback = UseStateMachine;
-                            const Result Output = Decompile(Bytecode, Settings);
-
-                            Check(!Contains(Output.Source, ";"), "Has a semicolon:\n" + Output.Source);
-                            Check(!Contains(Output.Source, "end)("),
-                                  "Calls a function right where it is written:\n" + Output.Source);
-                            if (!UseStateMachine && Case.Name.starts_with("cf_"))
-                                Check(Output.StateMachineFunctions == 0, "Needs a state machine:\n" + Output.Source);
-
-                            const std::string Recompiled = CompileLuau(Output.Source, Optimization, Debug);
-                            Check(RunBytecode(Recompiled) == RunBytecode(Bytecode),
-                                  "Does something else:\n" + Output.Source);
-                        });
-            }
-}
-
 // Bytecode versions
 
-Luau::FValue<bool> *FindFlag(std::string_view Name)
-{
-    for (auto *Flag = Luau::FValue<bool>::list; Flag; Flag = Flag->next)
-        if (Name == Flag->name)
-            return Flag;
-    return nullptr;
-}
-
-class FlagScope
-{
-public:
-    FlagScope(Luau::FValue<bool> *Flag, bool Value) : Flag(Flag), OldValue(Flag && Flag->value)
-    {
-        if (Flag)
-            Flag->value = Value;
-    }
-
-    ~FlagScope()
-    {
-        if (Flag)
-            Flag->value = OldValue;
-    }
-
-    FlagScope(const FlagScope &) = delete;
-    FlagScope &operator=(const FlagScope &) = delete;
-
-private:
-    Luau::FValue<bool> *Flag;
-    bool OldValue;
-};
+using Tools::FindFlag;
+using Tools::FlagScope;
 
 unsigned CompiledVersion()
 {

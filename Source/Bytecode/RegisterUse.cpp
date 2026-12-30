@@ -21,23 +21,13 @@ std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &P
 
 // Registers that an instruction writes
 
-bool LooksUpMethod(const Instruction &Instr)
-{
-    constexpr unsigned IsMethodBit = 512;
-    return IsMethodLookup(Instr.Op) || (Instr.Op == Opcode::GetPrivateField && (Instr.Aux & IsMethodBit));
-}
-
 RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto)
 {
-    switch (Instr.Op)
-    {
-    case Opcode::NameCall:
-    case Opcode::NameCallUserdata:
+    if (IsMethodLookup(Instr))
         return MakeRange(Instr.A, Instr.A + 2);
 
-    case Opcode::GetPrivateField:
-        return MakeRange(Instr.A, Instr.A + (LooksUpMethod(Instr) ? 2 : 1));
-
+    switch (Instr.Op)
+    {
     case Opcode::Call:
     case Opcode::CallFeedback:
         return MakeRange(Instr.A, Instr.C ? Instr.A + Instr.C - 1 : Proto.StackSize);
@@ -60,5 +50,11 @@ RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto)
             return MakeRange(Instr.A, Instr.A + 1);
         return MakeRange(0, 0);
     }
+}
+
+bool IsMethodLookup(const Instruction &Instr)
+{
+    return Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata ||
+           (Instr.Op == Opcode::GetPrivateField && Instr.AccessedMember().IsCalled);
 }
 }

@@ -247,6 +247,10 @@ private:
         case Opcode::NewClass:
             RequireKind(Instr.Aux, ConstantKind::ClassShape, "NEWCLASS needs a class shape constant");
             break;
+        case Opcode::Construct:
+            if (Instr.Aux >= Proto.Feedback.size() || Proto.Feedback[Instr.Aux].Kind != FeedbackKind::Construct)
+                throw Error("CONSTRUCT needs a table template");
+            break;
         case Opcode::NewClassMember:
         {
             bool IsPrivate = (Instr.B & 1) != 0;
