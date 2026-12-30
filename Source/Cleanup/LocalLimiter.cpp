@@ -273,7 +273,7 @@ private:
 
 bool HasManyLocals(const FunctionState &Function, const StatementList &Statements)
 {
-    std::size_t Count = Function.Parameters.size() + Function.BoxedRegisters.size() + CountMultiValueSymbols(Function);
+    std::size_t Count = Function.Parameters.size() + Function.SharedSymbols.size() + CountMultiValueSymbols(Function);
     ForEachStatement(Statements, [&](const Statement &Current) { Count += Current.Targets.size(); });
     return Function.UsesStateMachine || Count >= ManyLocals;
 }

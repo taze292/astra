@@ -154,7 +154,7 @@ Upvalue ClosureTranslator::TranslateCapture(NewClosure &Closure, const Capture &
     if (Captured.IsReference)
     {
         if (Program.Symbols[SymbolId].IsBoxed)
-            return CaptureCopy(SymbolPlaceholder(Function.Registers[Register]), std::move(Captured), Out);
+            return CaptureCopy(SymbolPlaceholder(SymbolId), std::move(Captured), Out);
         Captured.Value = SymbolPlaceholder(SymbolId);
         return Captured;
     }

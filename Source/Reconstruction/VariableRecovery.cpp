@@ -102,7 +102,7 @@ private:
     std::vector<std::size_t> DefinitionStarts;
     RegisterTable ValuesBefore;
     RegisterTable ValuesAfter;
-    std::set<unsigned> SharedValues;
+    std::map<unsigned, unsigned> SharedValues;
     std::vector<unsigned> GroupSymbols;
 
     void NumberValues()
@@ -116,7 +116,7 @@ private:
             {
                 unsigned Value = Groups.Add();
                 Definitions.push_back({Register, Value});
-                if (Register < Proto.ParameterCount || Function.BoxedRegisters.contains(Register))
+                if (Register < Proto.ParameterCount)
                     Groups.Merge(Value, InitialValues[Register]);
             }
         }
@@ -174,21 +174,23 @@ private:
 
     void MergeSharedValues()
     {
-        if (Function.SharedRegisters.empty())
+        std::set<unsigned> Registers = Function.SharedRegisters;
+        Registers.insert(Function.BoxedRegisters.begin(), Function.BoxedRegisters.end());
+        if (Registers.empty())
             return;
         std::vector<std::vector<unsigned>> CaptureNodes(Proto.StackSize);
         for (unsigned Node = 0; Node < Count; ++Node)
             if (Flow.IsReachable(Node))
                 for (const auto &Taken : Proto.Instructions[Node].Captures)
-                    if (Taken.Kind == CaptureKind::Reference && Function.SharedRegisters.contains(Taken.Index))
+                    if (Taken.Kind == CaptureKind::Reference)
                         CaptureNodes[Taken.Index].push_back(Node);
 
         std::vector<unsigned> VisitedFor(Count, None);
-        for (unsigned Register : Function.SharedRegisters)
+        for (unsigned Register : Registers)
             for (unsigned Node : CaptureNodes[Register])
             {
                 unsigned Value = CapturedItem(Proto.Instructions[Node], Register, ValuesBefore, ValuesAfter, Node);
-                SharedValues.insert(Value);
+                SharedValues.emplace(Value, Register);
                 MergeWhileShared(Register, Value, Node, VisitedFor);
             }
     }
@@ -290,9 +292,8 @@ private:
     void ChooseSymbols()
     {
         GroupSymbols.assign(Groups.Size(), None);
-        for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
-            if (Register < Proto.ParameterCount || Function.BoxedRegisters.contains(Register))
-                GroupSymbols[Groups.Find(InitialValues[Register])] = Function.Registers[Register];
+        for (unsigned Register = 0; Register < Proto.ParameterCount; ++Register)
+            GroupSymbols[Groups.Find(InitialValues[Register])] = Function.Registers[Register];
 
         for (unsigned Index = 0; Index < Proto.Locals.size(); ++Index)
         {
@@ -340,11 +341,14 @@ private:
 
     void MarkSharedSymbols()
     {
-        for (unsigned Value : SharedValues)
+        for (const auto &[Value, Register] : SharedValues)
         {
-            auto &Shared = Program.Symbols[GroupSymbols[Groups.Find(Value)]];
+            const unsigned SymbolId = GroupSymbols[Groups.Find(Value)];
+            auto &Shared = Program.Symbols[SymbolId];
             Shared.MustKeep = true;
-            Shared.IsShared = true;
+            Shared.IsBoxed = Function.BoxedRegisters.contains(Register);
+            Shared.IsShared = !Shared.IsBoxed;
+            Function.SharedSymbols.insert(SymbolId);
         }
     }
 

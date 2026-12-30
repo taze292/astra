@@ -30,6 +30,7 @@ FunctionState::FunctionState(ProgramState &Program, unsigned PrototypeId, std::v
     BoxedRegisters = Captures.BoxedRegisters;
     AddSymbols();
     RecoverVariables(*this, Captures.RepeatedCaptures);
+    LimitBoxes();
     if (HasReusedCaptures(*this))
         UseSafeCaptures();
     if (Settings.UseTypeNames)
@@ -67,7 +68,7 @@ void FunctionState::AddSymbols()
     for (const auto &Local : Proto.Locals)
     {
         bool IsParameter = Local.StartPc <= 1 && Local.Register < Proto.ParameterCount;
-        if (IsParameter || BoxedRegisters.contains(Local.Register))
+        if (IsParameter)
             LocalSymbols.push_back(Registers[Local.Register]);
         else
             LocalSymbols.push_back(Program.AddSymbol(Local.Name, Id, {.MustKeep = true, .IsDebugName = true}));
@@ -114,7 +115,7 @@ unsigned FunctionState::SymbolAt(const RegisterTable &Symbols, unsigned Register
 {
     if (Register >= Proto.StackSize)
         throw Error("Invalid register during reconstruction");
-    if (UsesStateMachine || BoxedRegisters.contains(Register))
+    if (UsesStateMachine)
         return Registers[Register];
     return Symbols.At(NodeAt(Pc), Register);
 }
@@ -222,6 +223,29 @@ void FunctionState::UseSafeCaptures()
         BoxedRegisters.insert(Register);
         Program.Symbols[Registers[Register]].IsBoxed = true;
     }
+    for (unsigned SymbolId : SharedSymbols)
+    {
+        Program.Symbols[SymbolId].IsBoxed = true;
+        Program.Symbols[SymbolId].IsShared = false;
+    }
     SharedRegisters.clear();
+    LimitBoxes();
+}
+
+void FunctionState::LimitBoxes()
+{
+    constexpr std::size_t MaxBoxes = 100;
+    if (BoxedRegisters.empty() || SharedSymbols.size() <= MaxBoxes)
+        return;
+    for (auto &[Pc, SymbolIds] : OuterVariables)
+        std::erase_if(SymbolIds, [&](unsigned SymbolId) { return SharedSymbols.contains(SymbolId); });
+    for (unsigned Node = 0; Node < Proto.Instructions.size(); ++Node)
+        for (unsigned Register : BoxedRegisters)
+            for (auto *Symbols : {&ReadSymbols, &WriteSymbols})
+                if (unsigned &SymbolId = (*Symbols)[Node][Register]; SharedSymbols.contains(SymbolId))
+                    SymbolId = Registers[Register];
+    SharedSymbols.clear();
+    for (unsigned Register : BoxedRegisters)
+        SharedSymbols.insert(Registers[Register]);
 }
 }

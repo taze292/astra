@@ -21,6 +21,7 @@ void TestRegressions();
 void TestScrambledCode();
 void TestRandomGraphs();
 void TestSimplifiedCode();
+void TestVariables();
 
 void SetCaseFilter(const char *Text);
 

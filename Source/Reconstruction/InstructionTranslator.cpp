@@ -201,7 +201,10 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
         for (unsigned Register : Function.BoxedRegisters)
             if (Register >= Instr.A)
             {
-                std::string Box = SymbolPlaceholder(Function.Registers[Register]);
+                const unsigned SymbolId = Function.ReadSymbol(Register, Instr.Pc);
+                if (!Program.Symbols[SymbolId].IsBoxed)
+                    continue;
+                std::string Box = SymbolPlaceholder(SymbolId);
                 Emit(Box + " = { " + Box + "[1] }", Out);
             }
         break;

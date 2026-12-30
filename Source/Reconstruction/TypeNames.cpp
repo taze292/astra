@@ -142,7 +142,8 @@ void FindTypeNames(FunctionState &Function)
     for (const auto &[SymbolId, Known] : Types)
         if (std::string Name = TypeName(Known); !Name.empty())
             Function.Program.Symbols[SymbolId].TypeName = Name;
-    for (unsigned Register : Function.BoxedRegisters)
-        Function.Program.Symbols[Function.Registers[Register]].TypeName = "Table";
+    for (unsigned SymbolId : Function.SharedSymbols)
+        if (Function.Program.Symbols[SymbolId].IsBoxed)
+            Function.Program.Symbols[SymbolId].TypeName = "Table";
 }
 }

@@ -62,6 +62,7 @@ public:
 
     std::set<unsigned> SharedRegisters;
     std::set<unsigned> BoxedRegisters;
+    std::set<unsigned> SharedSymbols;
 
     std::map<unsigned, std::vector<unsigned>> OuterVariables;
 
@@ -123,6 +124,7 @@ public:
 
 private:
     void AddSymbols();
+    void LimitBoxes();
     void AddToExports();
     unsigned SymbolAt(const RegisterTable &Symbols, unsigned Register, unsigned Pc) const;
 };

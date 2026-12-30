@@ -33,6 +33,7 @@ const Group Groups[] = {
     {"ScrambledCode", TestScrambledCode},
     {"RandomGraphs", TestRandomGraphs},
     {"SimplifiedCode", TestSimplifiedCode},
+    {"Variables", TestVariables},
 };
 }
 
