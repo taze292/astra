@@ -83,7 +83,8 @@ If all of them give up, the result is an error, or a state machine with the `All
 | fix the items of a table | `Cleanup/TableFolder.cpp` |
 | fix a variable that is declared in the wrong place | `Cleanup/VariableScopes.cpp`, `Output/Declarations.cpp` |
 | change what happens to functions with too many variables | `Cleanup/LocalLimiter.cpp` |
-| get better variable names | `Reconstruction/NameHints.cpp` and `Cleanup/FinalCleanup.cpp` find ideas, `Output/OutputWriter.cpp` chooses the final names |
+| get better variable names | `Reconstruction/NameHints.cpp` and `Reconstruction/NameCollector.cpp` find ideas, `Reconstruction/NameEvidence.cpp` picks the best one, `Output/NameAssigner.cpp` makes sure that it is free |
+| name what a Roblox event passes to its function | `Reconstruction/KnownNames.cpp` |
 | move or remove blank lines | `Output/StatementSpacing.cpp` |
 | break long lines in other places | `Output/StatementWriter.cpp`, `Luau Text/TableLayout.cpp` |
 | change the comments above functions | `Reconstruction/ClosureTranslator.cpp` |

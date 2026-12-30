@@ -7,6 +7,7 @@ void TestClasses();
 void TestControlFlow();
 void TestEndlessLoops();
 void TestOutput();
+void TestNames();
 void TestLocators();
 void TestTables();
 void TestOptions();

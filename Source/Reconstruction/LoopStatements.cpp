@@ -56,6 +56,7 @@ Statement MakeNumericLoop(FunctionState &Function, const Instruction &Prepare, u
     Loop.Targets = {Counter};
     Loop.OuterVariables = Function.OuterVariablesOf(BodyPc);
     Loop.Body.push_back(Function.AssignRegister(Prepare.A + 2, Prepare.Pc, CounterText, true));
+    Function.Program.Evidence.AddCopy(Function.WrittenSymbol(Prepare.A + 2, Prepare.Pc), Counter);
     return Loop;
 }
 
@@ -84,6 +85,7 @@ Statement MakeGenericLoop(FunctionState &Function, const Instruction &Prepare, c
                 Program.AddSymbol(LoopVariableName(Index), Function.Id, {.MustKeep = true, .IsParameter = true}));
             Loop.Body.push_back(
                 Function.AssignRegister(Register, Tail.Pc, SymbolPlaceholder(Loop.Targets.back()), true));
+            Program.Evidence.AddCopy(Known, Loop.Targets.back());
         }
         Variables.push_back(SymbolPlaceholder(Loop.Targets.back()));
     }

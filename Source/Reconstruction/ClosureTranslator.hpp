@@ -49,5 +49,6 @@ private:
     bool IsNewEachRound(unsigned SymbolId, unsigned Register) const;
     bool NeverChangesAfter(unsigned Node, unsigned SymbolId, unsigned Register) const;
     bool IsMethodDefinition(const NewClosure &Closure) const;
+    static bool UsesFirstParameter(const Prototype &Child);
 };
 }

@@ -3,6 +3,7 @@
 #include "ClassMembers.hpp"
 #include "FunctionDecompiler.hpp"
 #include "Identifiers.hpp"
+#include "NameCollector.hpp"
 #include "Placeholders.hpp"
 #include "RegisterUse.hpp"
 #include "SourceText.hpp"
@@ -95,7 +96,7 @@ std::string ClosureTranslator::Translate(const Instruction &Instr, StatementList
     const Instruction *Member = FindNewMember(Instr, Proto);
     const bool IsClassMethod = Member && Member->A == Function.NewClass.Register;
     Nested.SetInnermostClass(IsClassMethod ? Function.NewClass.Id : Function.InnermostClass);
-    if (IsMethodDefinition(Closure))
+    if (IsMethodDefinition(Closure) && !Nested.TakesRobloxObject())
         Nested.NameFirstParameterSelf();
 
     std::string Body = Nested.WriteBody();
@@ -262,6 +263,14 @@ bool ClosureTranslator::NeverChangesAfter(unsigned Node, unsigned SymbolId, unsi
 
 // Methods
 
+bool ClosureTranslator::UsesFirstParameter(const Prototype &Child)
+{
+    bool IsUsed = false;
+    for (const auto &Instr : Child.Instructions)
+        ForEachReadRegister(Instr, Child.StackSize, [&](unsigned Register) { IsUsed |= Register == 0; });
+    return IsUsed;
+}
+
 bool ClosureTranslator::IsMethodDefinition(const NewClosure &Closure) const
 {
     const auto &Child = Program.Bytecode.Prototypes[Closure.PrototypeId];
@@ -274,6 +283,10 @@ bool ClosureTranslator::IsMethodDefinition(const NewClosure &Closure) const
         return true;
     if (!IsClassMember && (Store.Op != Opcode::SetTableString || Store.A != Closure.Instr.A))
         return false;
+    if (!IsClassMember && (Child.Name == "new" || !CallbackFieldParameters(Proto.Constants[Store.Aux].Text).empty()))
+        return false;
+    if (!IsClassMember && Program.MethodNames.contains(Proto.Constants[Store.Aux].Text) && !UsesFirstParameter(Child))
+        return true;
     return std::any_of(Child.Instructions.begin(), Child.Instructions.end(),
                        [](const Instruction &Instr)
                        {
