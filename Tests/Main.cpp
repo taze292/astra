@@ -24,6 +24,7 @@ const Group Groups[] = {
     {"Tables", TestTables},
     {"Options", TestOptions},
     {"InlineFunctions", TestInlineFunctions},
+    {"Optimizations", TestOptimizations},
     {"BytecodeChecks", TestBytecodeChecks},
     {"DamagedBytecode", TestDamagedBytecode},
     {"CanonicalForm", TestCanonicalForm},

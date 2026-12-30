@@ -287,13 +287,6 @@ bool ClosureTranslator::IsMethodDefinition(const NewClosure &Closure) const
         return false;
     if (!IsClassMember && Program.MethodNames.contains(Proto.Constants[Store.Aux].Text) && !UsesFirstParameter(Child))
         return true;
-    return std::any_of(Child.Instructions.begin(), Child.Instructions.end(),
-                       [](const Instruction &Instr)
-                       {
-                           return Instr.B == 0 &&
-                                  (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::SetTableString ||
-                                   Instr.Op == Opcode::GetTableString || Instr.Op == Opcode::GetPrivateField ||
-                                   Instr.Op == Opcode::SetPrivateField);
-                       });
+    return UsesFirstParameterAsObject(Child);
 }
 }

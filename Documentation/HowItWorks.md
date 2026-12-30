@@ -32,9 +32,10 @@ The names of the variables, the `if`, and the line breaks are gone. Astra has to
 | --- | --- | --- |
 | 1 | `Bytecode` | Reads the bytes of the file, turns them into lists of instructions and constants, and refuses everything that Luau's compiler could not have written (the files ending in `Checks.cpp`). |
 | 2 | `Analysis` | Puts shuffled instructions back in a normal order, and finds out which one can run after which other one (the *control flow*). |
-| 3 | `Reconstruction` | Turns registers into variables, instructions into statements, and jumps into `if`, `while`, and `for`. |
-| 4 | `Cleanup` | Makes the statements look like a person wrote them. For example, `local A = 2; return A` becomes `return 2`. |
-| 5 | `Output` | Chooses the names of the variables and writes the source with comments and indentation. |
+| 3 | `Optimizations` | Finds functions and loops that the compiler copied to make the script faster, and turns the copies back into calls and loops. |
+| 4 | `Reconstruction` | Turns registers into variables, instructions into statements, and jumps into `if`, `while`, and `for`. |
+| 5 | `Cleanup` | Makes the statements look like a person wrote them. For example, `local A = 2; return A` becomes `return 2`. |
+| 6 | `Output` | Chooses the names of the variables and writes the source with comments and indentation. |
 
 The other folders support these steps:
 
@@ -62,6 +63,16 @@ Luau has no `goto`, so every jump must become an `if`, a loop, a `break`, or a `
 
 If all of them give up, the result is an error, or a state machine with the `AllowFallback` option.
 
+## How copied code becomes calls and loops
+
+With the setting `-O2`, which Roblox uses for some scripts, the compiler writes short local functions right where they are called (*inlining*), and repeats the body of short loops (*unrolling*). `Source/Optimizations` undoes this in the list of instructions, so the later steps never see it:
+
+1. **`InlinedCalls.cpp`** looks for places that could be a copy of a local function. **`FunctionMatcher.cpp`** then runs the function and the copy side by side, with symbols instead of real values. Both must do the same operations, with the same values, in the same order, and leave the same results behind. If anything is different or unclear, the code stays as it is.
+2. **`UnrolledLoops.cpp`** looks for a piece of code that repeats, where only numbers change, and always by the same amount.
+3. Both run again, because a loop can contain a call and a function can contain a loop.
+
+The line numbers of the copies help: the compiler keeps the ones of the original function.
+
 ## Words that are used a lot
 
 - **Prototype** (`Proto` in variable names): one function, as it is stored in the bytecode. Every script has at least one, its main function.
@@ -80,6 +91,7 @@ If all of them give up, the result is an error, or a state machine with the `All
 | fix an `if` or a loop with the wrong shape | `Reconstruction/RegionBuilder.cpp`, `Reconstruction/ConditionBuilder.cpp` |
 | fix a function with unusual jumps | `Analysis/CodeLayout.cpp`, `Reconstruction/GraphBuilder.cpp` |
 | fix dead code or a flattened loop | `Analysis/ControlFlowSimplifier.cpp`, `Analysis/FlattenedLoops.cpp`, `Cleanup/UnusedCode.cpp` |
+| fix a call or a loop that the compiler copied | `Optimizations/FunctionMatcher.cpp`, `Optimizations/UnrolledLoops.cpp` |
 | fix an `and`, an `or`, or an `if` expression | `Reconstruction/ValueBuilder.cpp`, `Reconstruction/DecisionGraph.cpp` |
 | fix a `class` or its members | `Reconstruction/ClassTranslator.cpp`; `Reconstruction/ClassMembers.cpp` finds the methods and names private members |
 | fix the items of a table | `Cleanup/TableFolder.cpp` |

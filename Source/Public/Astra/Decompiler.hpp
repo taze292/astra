@@ -75,6 +75,7 @@ struct Options
     bool AllowFallback = false;
     bool ForceStateMachine = false;
     bool PreserveRegisters = false;
+    bool UndoOptimizations = true;
 
     unsigned MaxNesting = 128;
     std::size_t MaxAnalysisCells = 16000000;

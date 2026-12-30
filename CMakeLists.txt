@@ -15,7 +15,7 @@ endif()
 # The decompiler library
 
 set(AstraFolders)
-foreach(Folder Interface Bytecode Analysis "Luau Text" Reconstruction Cleanup Output)
+foreach(Folder Interface Bytecode Analysis Optimizations "Luau Text" Reconstruction Cleanup Output)
     list(APPEND AstraFolders "${CMAKE_CURRENT_SOURCE_DIR}/Source/${Folder}")
 endforeach()
 

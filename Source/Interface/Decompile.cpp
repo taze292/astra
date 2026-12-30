@@ -3,6 +3,7 @@
 #include "ControlFlowSimplifier.hpp"
 #include "FunctionDecompiler.hpp"
 #include "LoopJumps.hpp"
+#include "Optimizations.hpp"
 #include "OutputWriter.hpp"
 #include "ProgramState.hpp"
 
@@ -35,6 +36,8 @@ Result DecompileOnce(std::string_view Bytecode, const Options &Settings, bool Si
     RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork);
     IsSimplified = Simplify && SimplifyControlFlow(Parsed, Settings.MaxAnalysisWork);
     RestoreLoopJumps(Parsed);
+    if (Settings.UndoOptimizations)
+        UndoOptimizations(Parsed, Settings);
     const auto Decoded = Clock::now();
 
     ProgramState Program(Parsed, Settings);

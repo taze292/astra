@@ -58,6 +58,7 @@ Reconstruction
   --encoding auto|plain|roblox   How opcodes are stored (default auto)
   --parity                       Output that compiles back to the same bytes; no comments
   --no-method-syntax             Write function Table.Name(self), not Table:Name()
+  --no-undo-optimizations        Keep functions and loops that the compiler copied
   --no-native-captures           Use tables for upvalues that change
   --vector-constructor PATH      Function that makes vectors (default Vector3.new)
   --no-simplify-control-flow     Keep dead code and flattened control flow as in the bytecode

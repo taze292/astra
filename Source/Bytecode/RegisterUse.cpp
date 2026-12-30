@@ -57,4 +57,17 @@ bool IsMethodLookup(const Instruction &Instr)
     return Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata ||
            (Instr.Op == Opcode::GetPrivateField && Instr.AccessedMember().IsCalled);
 }
+
+bool UsesFirstParameterAsObject(const Prototype &Proto)
+{
+    return Proto.UsesFirstParameter ||
+           std::ranges::any_of(Proto.Instructions,
+                               [](const Instruction &Instr)
+                               {
+                                   return Instr.B == 0 &&
+                                          (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::SetTableString ||
+                                           Instr.Op == Opcode::GetTableString || Instr.Op == Opcode::GetPrivateField ||
+                                           Instr.Op == Opcode::SetPrivateField);
+                               });
+}
 }

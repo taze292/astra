@@ -12,6 +12,7 @@ using RegisterRange = std::ranges::iota_view<unsigned, unsigned>;
 
 std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &Proto);
 bool IsMethodLookup(const Instruction &Instr);
+bool UsesFirstParameterAsObject(const Prototype &Proto);
 RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto);
 
 template <typename Function> void ForEachReadRegister(const Instruction &Instr, unsigned StackEnd, Function Action)

@@ -72,7 +72,8 @@ private:
             return;
 
         std::vector<std::string> Entries;
-        for (std::size_t Index = 0; Index < Function.Upvalues.size(); ++Index)
+        const std::size_t UpvalueCount = Function.Upvalues.size() - Function.Proto.AddedUpvalues;
+        for (std::size_t Index = 0; Index < UpvalueCount; ++Index)
             if (!IsOnlyForPrivateMembers(Index))
                 Entries.push_back(DescribeUpvalue(Index));
         if (Entries.empty())

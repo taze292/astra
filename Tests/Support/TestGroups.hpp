@@ -12,6 +12,7 @@ void TestLocators();
 void TestTables();
 void TestOptions();
 void TestInlineFunctions();
+void TestOptimizations();
 void TestBytecodeChecks();
 void TestDamagedBytecode();
 void TestCanonicalForm();

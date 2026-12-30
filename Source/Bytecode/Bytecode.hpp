@@ -73,6 +73,7 @@ struct Instruction
     int E = 0;
     std::uint32_t Aux = 0;
     std::vector<Capture> Captures;
+    bool HasOneResult = false;
 
     int JumpTarget() const;
     PrivateMember AccessedMember() const;
@@ -104,6 +105,9 @@ struct Prototype
     std::vector<int> PcToInstruction;
 
     RegisterSet ChangedUpvalues;
+    bool UsesFirstParameter = false;
+    unsigned AddedConstants = 0;
+    unsigned AddedUpvalues = 0;
 
     bool IsSimplified = false;
 

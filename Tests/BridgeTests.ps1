@@ -185,7 +185,7 @@ try {
         '"InferCallNames":true,"InferMemberNames":true,"LocalPrefix":"Value","MaxAnalysisCells":16000000,' +
         '"MaxAnalysisWork":128000000,"MaxInputBytes":67108864,"MaxOutputBytes":67108864,"MaxNesting":128,' +
         '"MethodSyntax":true,"Naming":"inferred","NativeCaptures":true,"OptimizationPasses":5,' +
-        '"PreserveFunctionNames":true,"SimplifyControlFlow":true,"SpaceInsideTableBraces":true,"UseTabs":false,"UseTypeNames":true,' +
+        '"PreserveFunctionNames":true,"SimplifyControlFlow":true,"SpaceInsideTableBraces":true,"UndoOptimizations":true,"UseTabs":false,"UseTypeNames":true,' +
         '"VectorConstructor":"Vector3.new"}'
     Send-Text $Socket ("34`nASTRA4`nLine`n`n$Options`n" + $Small.Hex)
     Check ((Receive-Text $Socket).StartsWith("34`nok`n")) 'The default options were refused'
