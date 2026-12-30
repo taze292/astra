@@ -11,7 +11,7 @@ import sys
 
 
 ProjectFolder = Path(__file__).resolve().parent.parent
-SourceFolders = ("Public", "Interface", "Bytecode", "Analysis", "Luau Text", "Reconstruction", "Cleanup", "Output")
+SourceFolders = ("Public", "Interface", "Bytecode", "Analysis", "Optimizations", "Luau Text", "Reconstruction", "Cleanup", "Output")
 CompilerFlags = ("-std=c++20", "-O2", "-fwasm-exceptions", "-DNDEBUG")
 LinkerFlags = (
     "-lembind", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createAstra", "-sENVIRONMENT=web",

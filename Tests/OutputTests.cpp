@@ -66,7 +66,7 @@ const ReadableCase ReadableCases[] = {
      "local function f(a, b, c) local x = if not a then b else c return x, x end return f(1, 2, 3), f(nil, 2, 3)",
      "if A then C else B", "if not"},
     {"a comparison after and",
-     "local function f(a) local x = a and a.t == 'E' return x, x end return f({ t = 'E' }), f({}), f(nil)",
+     "function f(a) local x = a and a.t == 'E' return x, x end return f({ t = 'E' }), f({}), f(nil)",
      "A and A.t == \"E\"", "and true"},
     {"a comparison after or",
      "local function f(a, b) local x = a or b == 2 return x, x end return f(1, 2), f(nil, 2), f(nil, 3)", "A or B == 2",

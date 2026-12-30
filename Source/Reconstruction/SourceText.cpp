@@ -227,7 +227,8 @@ std::string GcLocatorText(const Prototype &Proto, const Options &Settings)
     if (!Proto.Line || Proto.Name.empty())
     {
         std::vector<std::string> Constants;
-        for (unsigned Index = 0; Index < Proto.Constants.size() && Constants.size() < MaxLocatorConstants; ++Index)
+        const std::size_t ConstantCount = Proto.Constants.size() - Proto.AddedConstants;
+        for (unsigned Index = 0; Index < ConstantCount && Constants.size() < MaxLocatorConstants; ++Index)
             if (CanSearchFor(Proto.Constants[Index]))
                 Constants.push_back(ConstantText(Proto, Index, Settings));
         Filter += ", Constants = {" + (Constants.empty() ? "" : " " + Join(Constants) + " ") + "}";

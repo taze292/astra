@@ -480,6 +480,8 @@ bool InstructionTranslator::HasSingleResult(const Instruction &Call) const
 {
     constexpr unsigned MaxSearchSteps = 16;
 
+    if (Call.HasOneResult)
+        return true;
     unsigned Node = Function.NodeAt(Call.Pc);
     for (unsigned Step = 0; Node-- > 0 && Step < MaxSearchSteps; ++Step)
     {

@@ -113,6 +113,7 @@ void SetParity(Options &Settings, std::string_view Text)
     Settings.Naming = VariableNaming::Debug;
     Settings.Casing = VariableCase::Preserve;
     Settings.AllowFallback = false;
+    Settings.UndoOptimizations = false;
     Settings.ForceStateMachine = false;
 }
 
@@ -191,6 +192,7 @@ const OptionEntry OptionTable[] = {
     {"AllowFallback", "fallback", Boolean(&Options::AllowFallback)},
     {"ForceStateMachine", "state-machine", Boolean(&Options::ForceStateMachine)},
     {"PreserveRegisters", "preserve-registers", Boolean(&Options::PreserveRegisters)},
+    {"UndoOptimizations", "undo-optimizations", Boolean(&Options::UndoOptimizations)},
     {"Parity", "parity", SetParity},
 
     {"MaxNesting", "max-nesting", Integer(&Options::MaxNesting)},

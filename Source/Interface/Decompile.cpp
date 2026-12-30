@@ -2,6 +2,7 @@
 #include "CodeLayout.hpp"
 #include "FunctionDecompiler.hpp"
 #include "LoopJumps.hpp"
+#include "Optimizations.hpp"
 #include "OutputWriter.hpp"
 #include "ProgramState.hpp"
 
@@ -36,6 +37,8 @@ Result Decompile(std::string_view Bytecode, const Options &Settings)
     Chunk Parsed = ReadBytecode(Bytecode, Settings);
     RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork);
     RestoreLoopJumps(Parsed);
+    if (Settings.UndoOptimizations)
+        UndoOptimizations(Parsed, Settings);
     const auto Decoded = Clock::now();
 
     ProgramState Program(Parsed, Settings);

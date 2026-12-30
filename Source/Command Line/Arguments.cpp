@@ -30,6 +30,7 @@ const std::set<std::string_view> OnOffOptions = {
     "state-machine",
     "strict-checks",
     "type-names",
+    "undo-optimizations",
     "upvalue-indexes",
     "upvalues",
     "use-tabs",

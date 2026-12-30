@@ -1,0 +1,655 @@
+#include "UnrolledLoops.hpp"
+
+#include "CodeEditor.hpp"
+#include "CounterFormula.hpp"
+
+#include <algorithm>
+#include <functional>
+#include <iterator>
+#include <map>
+#include <optional>
+
+namespace Astra
+{
+namespace
+{
+constexpr unsigned None = NewInstruction::None;
+constexpr unsigned MaxRoundLength = 200;
+constexpr unsigned MaxRounds = 25;
+constexpr unsigned MinRounds = 3;
+constexpr unsigned MinLengthWithoutLines = 3;
+constexpr unsigned LoopRegisters = 3;
+constexpr unsigned FormulaRegisters = 4;
+
+struct UnrolledLoop
+{
+    unsigned First = 0;
+    unsigned Length = 0;
+    unsigned Rounds = 0;
+    std::vector<double> Counter;
+    std::map<unsigned, CounterFormula> Formulas;
+
+    unsigned End() const
+    {
+        return First + Length * Rounds;
+    }
+};
+
+// Constants that can depend on the counter
+
+bool LoadsNumber(const Instruction &Instr, const Prototype &Proto)
+{
+    return Instr.Op == Opcode::LoadNumber ||
+           (Instr.Op == Opcode::LoadConstant && Proto.Constants[unsigned(Instr.D)].Kind == ConstantKind::Number);
+}
+
+std::optional<Constant> CounterConstant(const Instruction &Instr, const Prototype &Proto)
+{
+    switch (Instr.Op)
+    {
+    case Opcode::LoadNumber:
+        return MakeNumber(Instr.D);
+    case Opcode::LoadConstant:
+        return Proto.Constants[unsigned(Instr.D)];
+    case Opcode::GetTableNumber:
+    case Opcode::SetTableNumber:
+        return MakeNumber(Instr.C + 1);
+    case Opcode::GetTableString:
+    case Opcode::SetTableString:
+        return Proto.Constants[Instr.Aux];
+    case Opcode::AddConstant:
+    case Opcode::SubtractConstant:
+    case Opcode::MultiplyConstant:
+    case Opcode::DivideConstant:
+    case Opcode::ModuloConstant:
+    case Opcode::PowerConstant:
+    case Opcode::FloorDivideConstant:
+        return Proto.Constants[Instr.C];
+    case Opcode::ConstantSubtract:
+    case Opcode::ConstantDivide:
+        return Proto.Constants[Instr.B];
+    case Opcode::JumpCompareNumber:
+    case Opcode::JumpCompareString:
+        return Proto.Constants[Instr.Aux & 0xffffff];
+    default:
+        return std::nullopt;
+    }
+}
+
+bool IsSameConstant(const Constant &Left, const Constant &Right)
+{
+    return Left.Kind == Right.Kind && Left.Text == Right.Text && Left.Number == Right.Number &&
+           Left.Vector == Right.Vector && Left.Integer == Right.Integer && Left.IsNegative == Right.IsNegative &&
+           Left.Index == Right.Index && Left.Entries == Right.Entries;
+}
+
+bool HasSameOperands(const Instruction &Left, const Instruction &Right, const Prototype &Proto)
+{
+    if (LoadsNumber(Left, Proto) && LoadsNumber(Right, Proto))
+        return Left.A == Right.A;
+    if (Left.Op != Right.Op || Left.A != Right.A || Left.Captures.size() != Right.Captures.size())
+        return false;
+    for (std::size_t Index = 0; Index < Left.Captures.size(); ++Index)
+        if (Left.Captures[Index].Kind != Right.Captures[Index].Kind ||
+            Left.Captures[Index].Index != Right.Captures[Index].Index)
+            return false;
+
+    switch (Left.Op)
+    {
+    case Opcode::LoadConstant:
+        return true;
+    case Opcode::GetTableNumber:
+    case Opcode::SetTableNumber:
+    case Opcode::GetTableString:
+    case Opcode::SetTableString:
+    case Opcode::AddConstant:
+    case Opcode::SubtractConstant:
+    case Opcode::MultiplyConstant:
+    case Opcode::DivideConstant:
+    case Opcode::ModuloConstant:
+    case Opcode::PowerConstant:
+    case Opcode::FloorDivideConstant:
+        return Left.B == Right.B;
+    case Opcode::ConstantSubtract:
+    case Opcode::ConstantDivide:
+        return Left.C == Right.C;
+    case Opcode::JumpCompareNumber:
+    case Opcode::JumpCompareString:
+        return (Left.Aux >> 31) == (Right.Aux >> 31);
+    case Opcode::FastCall:
+    case Opcode::FastCall1:
+    case Opcode::FastCall2:
+    case Opcode::FastCall2Constant:
+    case Opcode::FastCall3:
+        return true;
+    case Opcode::CallFeedback:
+        return Left.B == Right.B && Left.C == Right.C;
+    default:
+        break;
+    }
+    if (Left.JumpTarget() >= 0)
+        return Left.Aux == Right.Aux && (Left.Op != Opcode::LoadBoolean || Left.B == Right.B);
+    return Left.B == Right.B && Left.C == Right.C && Left.Aux == Right.Aux;
+}
+
+bool HasEffect(const Instruction &Instr)
+{
+    switch (Instr.Op)
+    {
+    case Opcode::Call:
+    case Opcode::CallFeedback:
+    case Opcode::SetTable:
+    case Opcode::SetTableString:
+    case Opcode::SetTableNumber:
+    case Opcode::SetUserdataString:
+    case Opcode::SetUpvalue:
+    case Opcode::SetGlobal:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Finding unrolled loops
+
+class LoopFinder
+{
+public:
+    LoopFinder(const Prototype &Proto, const std::vector<LineRange> &OtherFunctions, AnalysisBudget &Budget)
+        : Proto(Proto), OtherFunctions(OtherFunctions), Budget(Budget), Code(Proto.Instructions),
+          Count(unsigned(Proto.Instructions.size()))
+    {
+        for (unsigned Node = 0; Node < Count; ++Node)
+        {
+            Targets.push_back(IsFastCall(Code[Node].Op) ? None : TargetNode(Proto, Code[Node]));
+            if (Targets[Node] != None)
+                Sources[Targets[Node]].push_back(Node);
+            Shapes.push_back(ShapeOf(Code[Node], Proto));
+        }
+    }
+
+    std::vector<UnrolledLoop> Find()
+    {
+        std::vector<UnrolledLoop> Loops;
+        for (unsigned First = 0; First < Count;)
+        {
+            auto Found = FindAt(First);
+            First = Found.empty() ? std::max(First + 1, LongRunEnd) : Found.back().End();
+            std::ranges::move(Found, std::back_inserter(Loops));
+        }
+        return Loops;
+    }
+
+private:
+    const Prototype &Proto;
+    const std::vector<LineRange> &OtherFunctions;
+    AnalysisBudget &Budget;
+    const std::vector<Instruction> &Code;
+    const unsigned Count;
+    std::vector<unsigned> Targets;
+    std::map<unsigned, std::vector<unsigned>> Sources;
+    std::vector<unsigned> Shapes;
+    unsigned LongRunEnd = 0;
+    mutable std::vector<unsigned> RepeatEnds;
+
+    static unsigned ShapeOf(const Instruction &Instr, const Prototype &Proto)
+    {
+        constexpr unsigned OpcodeWeight = 256;
+        const Opcode Op = LoadsNumber(Instr, Proto) ? Opcode::LoadNumber : Instr.Op;
+        return unsigned(Op) * OpcodeWeight + (IsFastCall(Op) ? 0 : Instr.A);
+    }
+
+    unsigned LineOf(unsigned Node) const
+    {
+        return Proto.Lines[Code[Node].Pc];
+    }
+
+    bool HasLines() const
+    {
+        return !Proto.Lines.empty();
+    }
+
+    std::vector<UnrolledLoop> FindAt(unsigned First)
+    {
+        if (Code[First].Op == Opcode::PrepareVarargs || Code[First].Op == Opcode::Nop)
+            return {};
+        const unsigned LastStart = std::min(Count, First + MaxRoundLength + 1);
+        for (unsigned Second = First + 1; Second < LastStart; ++Second)
+        {
+            Budget.Spend();
+            if (!IsRepeated(First, Second))
+                continue;
+            UnrolledLoop Loop{First, Second - First, 1, {}, {}};
+            Loop.Rounds = CountRounds(Loop);
+            if (Loop.Rounds > MaxRounds * MaxRounds)
+            {
+                LongRunEnd = Loop.End();
+                return {};
+            }
+            if (Loop.Rounds < 2 || HasEarlierRound(Loop) || IsShifted(Loop) || !LooksUnrolled(Loop))
+                continue;
+            if (IsUnrolled(Loop))
+                return {std::move(Loop)};
+            if (auto Parts = SplitIntoLoops(Loop); !Parts.empty())
+                return Parts;
+        }
+        return {};
+    }
+
+    bool IsUnrolled(UnrolledLoop &Loop) const
+    {
+        return Loop.Rounds <= MaxRounds && FindCounter(Loop) && HasNormalJumps(Loop) &&
+               (!Loop.Formulas.empty() || (HasClearLines(Loop) && (Acts(Loop) || !HasOneLine(Loop))));
+    }
+
+    std::vector<UnrolledLoop> SplitIntoLoops(const UnrolledLoop &Loop) const
+    {
+        if (!HasClearLines(Loop))
+            return {};
+        for (unsigned Rounds = Loop.Rounds / 2; Rounds >= 2; --Rounds)
+        {
+            if (Loop.Rounds % Rounds != 0)
+                continue;
+            std::vector<UnrolledLoop> Parts;
+            for (unsigned Start = Loop.First; Start < Loop.End(); Start += Loop.Length * Rounds)
+            {
+                UnrolledLoop Part{Start, Loop.Length, Rounds, {}, {}};
+                if (!FindCounter(Part) || Part.Formulas.empty() || !HasNormalJumps(Part))
+                    break;
+                Parts.push_back(std::move(Part));
+            }
+            if (Parts.size() == Loop.Rounds / Rounds)
+                return Parts;
+        }
+        return {};
+    }
+
+    bool IsRepeated(unsigned Left, unsigned Right) const
+    {
+        return Shapes[Left] == Shapes[Right] && HasSameOperands(Code[Left], Code[Right], Proto) &&
+               (!HasLines() || LineOf(Left) == LineOf(Right));
+    }
+
+    unsigned CountRounds(const UnrolledLoop &Loop) const
+    {
+        RepeatEnds.resize(MaxRoundLength + 1, 0);
+        unsigned &End = RepeatEnds[Loop.Length];
+        End = std::max(End, Loop.First);
+        while (End + Loop.Length < Count && IsRepeated(End, End + Loop.Length))
+        {
+            Budget.Spend();
+            ++End;
+        }
+        return (End - Loop.First) / Loop.Length + 1;
+    }
+
+    bool HasEarlierRound(const UnrolledLoop &Loop) const
+    {
+        if (Loop.First < Loop.Length)
+            return false;
+        for (unsigned Node = Loop.First; Node-- > Loop.First - Loop.Length;)
+            if (!IsRepeated(Node, Node + Loop.Length))
+                return false;
+        return true;
+    }
+
+    // Lines
+
+    std::vector<unsigned> LinesOf(const UnrolledLoop &Loop) const
+    {
+        std::vector<unsigned> Lines;
+        for (unsigned Node = Loop.First; Node < Loop.First + Loop.Length; ++Node)
+            if (LineOf(Node) != 0)
+                Lines.push_back(LineOf(Node));
+        return Lines;
+    }
+
+    bool HasOneLine(const UnrolledLoop &Loop) const
+    {
+        const auto Lines = LinesOf(Loop);
+        return std::ranges::adjacent_find(Lines, std::ranges::not_equal_to()) == Lines.end();
+    }
+
+    bool GoesBack(const UnrolledLoop &Loop) const
+    {
+        const auto Lines = LinesOf(Loop);
+        return !Lines.empty() && Lines.back() > Lines.front();
+    }
+
+    bool HasClearLines(const UnrolledLoop &Loop) const
+    {
+        if (!HasLines())
+            return false;
+        const auto Lines = LinesOf(Loop);
+        const auto IsForeign = [&](const LineRange &Range)
+        {
+            return std::ranges::all_of(Lines, [&](unsigned Line) { return Line >= Range.First && Line <= Range.Last; });
+        };
+        return !Lines.empty() && std::ranges::none_of(OtherFunctions, IsForeign);
+    }
+
+    bool IsShifted(const UnrolledLoop &Loop) const
+    {
+        if (!HasLines() || HasOneLine(Loop) || GoesBack(Loop))
+            return false;
+        for (unsigned Shift = 1; Shift < Loop.Length; ++Shift)
+        {
+            UnrolledLoop Later{Loop.First + Shift, Loop.Length, 1, {}, {}};
+            if (Later.First + Later.Length <= Count && GoesBack(Later) && CountRounds(Later) >= Loop.Rounds)
+                return true;
+        }
+        return false;
+    }
+
+    bool LooksUnrolled(const UnrolledLoop &Loop) const
+    {
+        if (HasClearLines(Loop) && !HasOneLine(Loop))
+            return true;
+        if (LeavesEarly(Loop) || (!Acts(Loop) && !HasClearLines(Loop)) ||
+            (Loop.Rounds < MinRounds && !(Acts(Loop) && HasClearLines(Loop))))
+            return false;
+        if (!HasClearLines(Loop))
+            return Loop.Length >= MinLengthWithoutLines;
+        const unsigned Line = LineOf(Loop.First);
+        const bool SharesLine =
+            (Loop.First > 0 && LineOf(Loop.First - 1) == Line) || (Loop.End() < Count && LineOf(Loop.End()) == Line);
+        return !SharesLine;
+    }
+
+    bool LeavesEarly(const UnrolledLoop &Loop) const
+    {
+        for (unsigned Node = Loop.First; Node < Loop.End(); ++Node)
+        {
+            const unsigned Target = Targets[Node];
+            const bool StaysInside = Target == None || (Target >= Loop.First && Target <= Loop.End());
+            if (!StaysInside && (Loop.End() >= Count || Target != FinalTarget(Loop.End())))
+                return true;
+        }
+        return false;
+    }
+
+    bool Acts(const UnrolledLoop &Loop) const
+    {
+        const auto Start = Code.begin() + Loop.First;
+        return std::any_of(Start, Start + Loop.Length, HasEffect);
+    }
+
+    // Jumps
+
+    unsigned FinalTarget(unsigned Node) const
+    {
+        for (unsigned Step = 0; Step < Count && Node < Count && IsJump(Code[Node].Op); ++Step)
+            Node = Targets[Node];
+        return Node;
+    }
+
+    bool HasNormalJumps(const UnrolledLoop &Loop) const
+    {
+        const unsigned End = Loop.End();
+        if (End >= Count)
+            return false;
+        for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
+            for (unsigned Round = 1; Round < Loop.Rounds; ++Round)
+                if (!IsSameJump(Loop, Offset, Round))
+                    return false;
+        for (unsigned Node = Loop.First + 1; Node < End; ++Node)
+        {
+            auto Found = Sources.find(Node);
+            if (Found == Sources.end())
+                continue;
+            const unsigned Round = (Node - Loop.First) / Loop.Length;
+            const unsigned RoundStart = Loop.First + Round * Loop.Length;
+            for (unsigned Source : Found->second)
+                if (Source < Loop.First || Source >= End ||
+                    (Source < RoundStart && (Node != RoundStart || Source < RoundStart - Loop.Length)))
+                    return false;
+        }
+        return true;
+    }
+
+    bool IsSameJump(const UnrolledLoop &Loop, unsigned Offset, unsigned Round) const
+    {
+        const unsigned First = Targets[Loop.First + Offset];
+        const unsigned Other = Targets[Loop.First + Offset + Round * Loop.Length];
+        if (First == None || Other == None)
+            return First == Other;
+        if (First >= Loop.First && First <= Loop.First + Loop.Length)
+        {
+            const unsigned Expected = First + Round * Loop.Length;
+            return Other == Expected || (Expected == Loop.End() && Other == FinalTarget(Expected));
+        }
+        return Other == First;
+    }
+
+    // The counter
+
+    std::vector<Constant> ValuesAt(const UnrolledLoop &Loop, unsigned Offset) const
+    {
+        std::vector<Constant> Values;
+        for (unsigned Round = 0; Round < Loop.Rounds; ++Round)
+            if (auto Value = CounterConstant(Code[Loop.First + Offset + Round * Loop.Length], Proto))
+                Values.push_back(*Value);
+        return Values;
+    }
+
+    static bool IsConstant(const std::vector<Constant> &Values)
+    {
+        return std::ranges::all_of(Values, [&](const Constant &Value) { return IsSameConstant(Value, Values[0]); });
+    }
+
+    static std::optional<std::vector<double>> PossibleCounter(const std::vector<Constant> &Values)
+    {
+        std::vector<double> Numbers;
+        std::vector<std::string> Texts;
+        for (const auto &Value : Values)
+        {
+            Numbers.push_back(Value.Number);
+            Texts.push_back(Value.Text);
+        }
+        if (Values[0].Kind == ConstantKind::String)
+        {
+            auto Found = NumbersInTexts(Texts);
+            if (!Found)
+                return std::nullopt;
+            Numbers = std::move(*Found);
+        }
+        return IsCounter(Numbers) ? std::optional(Numbers) : std::nullopt;
+    }
+
+    static unsigned Strangeness(const UnrolledLoop &Loop)
+    {
+        constexpr unsigned StepWeight = 10;
+        std::size_t Steps = 0;
+        for (const auto &[Offset, Formula] : Loop.Formulas)
+            Steps += Formula.Steps.size() + (Formula.IsSquare ? 1 : 0);
+        const double Step = Loop.Counter[1] - Loop.Counter[0];
+        const bool IsUsual = Loop.Counter[0] == 1 && Step == 1;
+        return unsigned(Steps + (Steps && !IsUsual ? 1 : 0)) * StepWeight +
+               (Step == 1    ? 0
+                : Step == -1 ? 1
+                             : 4) +
+               (Loop.Counter[0] == 1   ? 0
+                : Loop.Counter[0] == 0 ? 1
+                                       : 2);
+    }
+
+    bool FindCounter(UnrolledLoop &Loop) const
+    {
+        std::map<unsigned, std::vector<Constant>> Changing;
+        for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
+        {
+            auto Values = ValuesAt(Loop, Offset);
+            if (!Values.empty() && !IsConstant(Values))
+                Changing.emplace(Offset, std::move(Values));
+        }
+
+        std::vector<double> Usual;
+        for (unsigned Round = 1; Round <= Loop.Rounds; ++Round)
+            Usual.push_back(Round);
+        std::vector<std::vector<double>> Counters;
+        for (const auto &[Offset, Values] : Changing)
+            if (auto Counter = PossibleCounter(Values))
+                Counters.push_back(std::move(*Counter));
+        Counters.push_back(std::move(Usual));
+        std::ranges::sort(Counters);
+        Counters.erase(std::ranges::unique(Counters).begin(), Counters.end());
+
+        Loop.Counter.clear();
+        for (const auto &Counter : Counters)
+        {
+            Budget.Spend(Changing.size() * Loop.Rounds);
+            UnrolledLoop Attempt{Loop.First, Loop.Length, Loop.Rounds, Counter, {}};
+            for (const auto &[Offset, Values] : Changing)
+                if (auto Formula = FindFormula(Values, Counter))
+                    Attempt.Formulas.emplace(Offset, std::move(*Formula));
+            if (Attempt.Formulas.size() != Changing.size())
+                continue;
+            if (Loop.Counter.empty() || Strangeness(Attempt) < Strangeness(Loop))
+                Loop = std::move(Attempt);
+        }
+        return !Loop.Counter.empty();
+    }
+};
+
+// Writing the loop
+
+class LoopWriter
+{
+public:
+    LoopWriter(Prototype &Proto, const UnrolledLoop &Loop, unsigned FreeRegister)
+        : Proto(Proto), Loop(Loop), Base(FreeRegister), Counter(FreeRegister + 2), Scratch(FreeRegister + LoopRegisters)
+    {
+    }
+
+    CodeChange Write()
+    {
+        AddNew(LoadValue(Proto, Base, MakeNumber(Loop.Counter.back())));
+        AddNew(LoadValue(Proto, Base + 1, MakeNumber(Loop.Counter[1] - Loop.Counter[0])));
+        AddNew(LoadValue(Proto, Counter, MakeNumber(Loop.Counter[0])));
+        AddNew(MakeInstruction(Opcode::NumericForPrepare, Base));
+        Code.back().OldTarget = Loop.End();
+
+        const auto Body = unsigned(Code.size());
+        for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
+            WriteInstruction(Offset);
+        const auto Tail = unsigned(Code.size());
+        AddNew(MakeInstruction(Opcode::NumericForLoop, Base));
+        Code.back().InnerTarget = Body;
+
+        for (unsigned Node = Body; Node < Tail; ++Node)
+        {
+            auto &Added = Code[Node];
+            if (Added.OldTarget == None)
+                continue;
+            if (Added.OldTarget == Loop.First + Loop.Length)
+                Added.InnerTarget = Tail;
+            else if (Added.OldTarget >= Loop.First && Added.OldTarget < Loop.First + Loop.Length)
+                Added.InnerTarget = Starts[Added.OldTarget - Loop.First];
+        }
+        return {Loop.First, Loop.End(), std::move(Code)};
+    }
+
+private:
+    Prototype &Proto;
+    const UnrolledLoop &Loop;
+    const unsigned Base;
+    const unsigned Counter;
+    const unsigned Scratch;
+    std::vector<NewInstruction> Code;
+    std::vector<unsigned> Starts;
+
+    void AddNew(Instruction Instr)
+    {
+        Code.push_back({std::move(Instr)});
+    }
+
+    void WriteInstruction(unsigned Offset)
+    {
+        Starts.push_back(unsigned(Code.size()));
+        const unsigned Node = Loop.First + Offset;
+        const Instruction Old = Proto.Instructions[Node];
+        const unsigned Target = TargetNode(Proto, Old);
+        auto Found = Loop.Formulas.find(Offset);
+        if (IsFastCall(Old.Op))
+        {
+            Code.push_back({MakeInstruction(Opcode::Nop, 0), Node});
+            return;
+        }
+        if (Found == Loop.Formulas.end())
+        {
+            Code.push_back({Old, Node, Target});
+            return;
+        }
+
+        const auto &Formula = Found->second;
+        if (Old.Op == Opcode::LoadNumber || Old.Op == Opcode::LoadConstant)
+        {
+            WriteFormula(Proto, Formula, Counter, Old.A, Scratch, Code);
+            Code[Starts.back()].OldNode = Node;
+            return;
+        }
+        unsigned Value = Counter;
+        if (Formula.IsText || Formula.IsSquare || !Formula.Steps.empty())
+        {
+            Value = Scratch;
+            WriteFormula(Proto, Formula, Counter, Value, Scratch, Code);
+        }
+        Code.push_back({UseRegister(Old, Value), Node, Target});
+    }
+
+    static Instruction UseRegister(const Instruction &Old, unsigned Value)
+    {
+        switch (Old.Op)
+        {
+        case Opcode::GetTableNumber:
+        case Opcode::GetTableString:
+            return MakeInstruction(Opcode::GetTable, Old.A, Old.B, Value);
+        case Opcode::SetTableNumber:
+        case Opcode::SetTableString:
+            return MakeInstruction(Opcode::SetTable, Old.A, Old.B, Value);
+        case Opcode::AddConstant:
+            return MakeInstruction(Opcode::Add, Old.A, Old.B, Value);
+        case Opcode::SubtractConstant:
+            return MakeInstruction(Opcode::Subtract, Old.A, Old.B, Value);
+        case Opcode::MultiplyConstant:
+            return MakeInstruction(Opcode::Multiply, Old.A, Old.B, Value);
+        case Opcode::DivideConstant:
+            return MakeInstruction(Opcode::Divide, Old.A, Old.B, Value);
+        case Opcode::ModuloConstant:
+            return MakeInstruction(Opcode::Modulo, Old.A, Old.B, Value);
+        case Opcode::PowerConstant:
+            return MakeInstruction(Opcode::Power, Old.A, Old.B, Value);
+        case Opcode::FloorDivideConstant:
+            return MakeInstruction(Opcode::FloorDivide, Old.A, Old.B, Value);
+        case Opcode::ConstantSubtract:
+            return MakeInstruction(Opcode::Subtract, Old.A, Value, Old.C);
+        case Opcode::ConstantDivide:
+            return MakeInstruction(Opcode::Divide, Old.A, Value, Old.C);
+        default:
+            break;
+        }
+        const bool IsInverted = Old.Aux >> 31;
+        auto Instr = MakeInstruction(IsInverted ? Opcode::JumpIfNotEqual : Opcode::JumpIfEqual, Old.A);
+        Instr.Aux = Value;
+        return Instr;
+    }
+};
+}
+
+bool RestoreUnrolledLoops(Prototype &Proto, const std::vector<LineRange> &OtherFunctions, AnalysisBudget &Budget)
+{
+    constexpr unsigned MaxRegisters = 250;
+    if (Proto.StackSize + LoopRegisters + FormulaRegisters > MaxRegisters)
+        return false;
+    const auto Loops = LoopFinder(Proto, OtherFunctions, Budget).Find();
+    if (Loops.empty())
+        return false;
+
+    std::vector<CodeChange> Changes;
+    for (const auto &Loop : Loops)
+        Changes.push_back(LoopWriter(Proto, Loop, Proto.StackSize).Write());
+    Proto.StackSize += LoopRegisters + FormulaRegisters;
+    ChangeCode(Proto, Changes);
+    return true;
+}
+}

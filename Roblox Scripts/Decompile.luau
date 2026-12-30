@@ -35,6 +35,7 @@ local DefaultOptions = {
     InferCallNames = true,
     NativeCaptures = true,
     MethodSyntax = true,
+    UndoOptimizations = true,
     CompactArrays = true,
     VectorConstructor = "Vector3.new",
 

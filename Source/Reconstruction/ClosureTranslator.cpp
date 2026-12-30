@@ -274,13 +274,6 @@ bool ClosureTranslator::IsMethodDefinition(const NewClosure &Closure) const
         return true;
     if (!IsClassMember && (Store.Op != Opcode::SetTableString || Store.A != Closure.Instr.A))
         return false;
-    return std::any_of(Child.Instructions.begin(), Child.Instructions.end(),
-                       [](const Instruction &Instr)
-                       {
-                           return Instr.B == 0 &&
-                                  (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::SetTableString ||
-                                   Instr.Op == Opcode::GetTableString || Instr.Op == Opcode::GetPrivateField ||
-                                   Instr.Op == Opcode::SetPrivateField);
-                       });
+    return UsesFirstParameterAsObject(Child);
 }
 }
