@@ -16,8 +16,8 @@ Boolean flags accept `true` or `false`; `--no-key` disables an option. Enum valu
 | `naming` | `Naming` | `Inferred` | `inferred`, `debug`, `generic` |
 | `type-names` | `UseTypeNames` | true | Use TableN, NumberN, etc. for anonymous values with an unambiguous type |
 | `preserve-function-names` | `PreserveFunctionNames` | true | Keep recovered original function bindings' spelling; false applies the selected casing |
-| `infer-members` | `InferMemberNames` | true | Infer local names from accessed members, and loop names from the list: `for _, Item in pairs(Items)` |
-| `infer-calls` | `InferCallNames` | true | Infer service, module, constructor, getter, Connection, and RaycastResult names |
+| `infer-members` | `InferMemberNames` | true | Infer names from members, `Name` properties, setters, and lists: `for _, Item in pairs(Items)` |
+| `infer-calls` | `InferCallNames` | true | Infer names from calls: services, modules, constructors, getters, connections, and start times |
 | `local-prefix` | `LocalPrefix` | `Value` | Prefix for anonymous locals without a selected type name; ASCII identifier, 1–32 characters |
 | `argument-prefix` | `ArgumentPrefix` | `Argument` | Prefix for anonymous parameters; same identifier rules |
 | `vector-constructor` | `VectorConstructor` | `Vector3.new` | Function that spells constant-folded vectors; a dotted identifier path such as `vector.create` for non-Roblox Luau |
@@ -82,10 +82,14 @@ The legacy `--no-filtergc` flag disables both locator types. Prefer `--no-gc-loc
 
 ## Naming rules
 
-- **Inferred:** use debug names, useful bytecode hints, then generated names.
+- **Inferred:** use debug names, then names that the code supports, then generated names.
 - **Debug:** use debug names and numbered fallbacks.
 - **Generic:** number all locals and parameters, including functions.
 - **Preserve casing:** retain valid recovered spelling.
+
+Inferred names come from how a value is made and used, and travel through assignments, calls, and results: a function connected to `PlayerAdded` gets a `Player`, and so does every function it passes that player to. When the evidence disagrees, Astra uses the word that all names end with (`LeftHand` and `RightHand` give `Hand`) or a generated name. A general name is better than a wrong one.
+
+Variables in blocks or functions that do not overlap can share a name. A new name never hides a variable or global that the code still uses.
 
 The table that a script returns is called `Module`, and a table with `X.__index = X` is called `Class`.
 

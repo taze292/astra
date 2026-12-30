@@ -19,6 +19,7 @@ const Group Groups[] = {
     {"ControlFlow", TestControlFlow},
     {"EndlessLoops", TestEndlessLoops},
     {"Output", TestOutput},
+    {"Names", TestNames},
     {"Locators", TestLocators},
     {"Tables", TestTables},
     {"Options", TestOptions},

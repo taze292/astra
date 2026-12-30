@@ -14,6 +14,7 @@ public:
 
     void NameFirstParameterSelf();
     void UseSelf(const std::string &Text);
+    bool TakesRobloxObject() const;
 
     void SetInnermostClass(unsigned Id)
     {

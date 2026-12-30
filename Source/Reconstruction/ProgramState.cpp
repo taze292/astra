@@ -17,6 +17,8 @@ ProgramState::ProgramState(const Chunk &Bytecode, const Options &Settings)
     for (const auto &Proto : Bytecode.Prototypes)
         for (const auto &Instr : Proto.Instructions)
         {
+            if (Instr.Op == Opcode::NameCall)
+                MethodNames.insert(Proto.Constants[Instr.Aux].Text);
             if (Instr.Op == Opcode::GetGlobal || Instr.Op == Opcode::SetGlobal)
                 GlobalNames.insert(Proto.Constants[Instr.Aux].Text);
             if (Instr.Op == Opcode::GetImport)
@@ -27,6 +29,7 @@ ProgramState::ProgramState(const Chunk &Bytecode, const Options &Settings)
          {"game", "workspace", "script", "math", "string", "table", "coroutine", "vector", "integer", "getfenv",
           "setmetatable", "next", "type", "select", "error", "tonumber", "getmetatable", "rawget"})
         GlobalNames.insert(Name);
+    GlobalNames.insert(Settings.VectorConstructor.substr(0, Settings.VectorConstructor.find('.')));
 }
 
 unsigned ProgramState::AddSymbol(std::string Name, unsigned Owner, const SymbolTraits &Traits)

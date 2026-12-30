@@ -6,6 +6,7 @@
 #include "ExpressionText.hpp"
 #include "Identifiers.hpp"
 #include "Placeholders.hpp"
+#include "Words.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -42,38 +43,31 @@ bool RunsNothing(const std::string &Condition, const FunctionState &Function)
 
 // Names for loops
 
-struct WordEnding
+std::string LoopList(const std::string &Header)
 {
-    std::string_view Plural;
-    std::string_view Singular;
-    bool IsPlural = true;
-};
-
-constexpr WordEnding WordEndings[] = {
-    {"hildren", "hild"}, {"ss", "", false},   {"us", "", false}, {"is", "", false}, {"eries", "", false},
-    {"News", "", false}, {"news", "", false}, {"ies", "y"},      {"sses", "ss"},    {"xes", "x"},
-    {"ches", "ch"},      {"shes", "sh"},      {"s", ""},
-};
-
-std::string SingularName(const std::string &Name)
-{
-    for (const auto &Ending : WordEndings)
-    {
-        if (!Name.ends_with(Ending.Plural))
-            continue;
-        if (!Ending.IsPlural || Name.size() < 4)
-            return {};
-        return Name.substr(0, Name.size() - Ending.Plural.size()) + std::string(Ending.Singular);
-    }
-    return {};
+    constexpr std::string_view NoState = ", nil, nil";
+    std::string List = Header.substr(Header.find(" in ") + 4);
+    if (List.ends_with(NoState))
+        List.resize(List.size() - NoState.size());
+    for (const std::string Iterator : {"pairs(", "ipairs("})
+        if (List.starts_with(Iterator) && List.ends_with(')'))
+            List = List.substr(Iterator.size(), List.size() - Iterator.size() - 1);
+    return List;
 }
 
 std::string LastName(const std::string &Header, const ProgramState &Program)
 {
-    std::string List = Header.substr(Header.find(" in ") + 4);
-    for (const std::string Iterator : {"pairs(", "ipairs("})
-        if (List.starts_with(Iterator) && List.ends_with(')'))
-            List = List.substr(Iterator.size(), List.size() - Iterator.size() - 1);
+    std::string List = LoopList(Header);
+    constexpr std::string_view AllChildren = ":GetChildren()";
+    if (List.ends_with(AllChildren))
+    {
+        const std::string Parent = List.substr(0, List.size() - AllChildren.size());
+        const auto Variable = AsSymbol(Parent);
+        const std::string Name =
+            Variable ? Program.Symbols[*Variable].OriginalName : Parent.substr(Parent.find_last_of(".") + 1);
+        if (IsIdentifier(Name) && !SingularName(Name).empty())
+            return Name;
+    }
     if (const auto Variable = AsSymbol(List))
         return Program.Symbols[*Variable].OriginalName;
     if (!IsPrefixExpression(List))
@@ -89,6 +83,40 @@ std::string LastName(const std::string &Header, const ProgramState &Program)
     if (Name.starts_with("Get") || Name.starts_with("get"))
         Name.erase(0, 3);
     return Name;
+}
+
+std::string FindTag(const std::string &Header)
+{
+    const std::string Method = ":GetTagged(\"";
+    const std::size_t Start = Header.find(Method);
+    if (Start == std::string::npos)
+        return {};
+    const std::string Tag =
+        Header.substr(Start + Method.size(), Header.find('"', Start + Method.size()) - Start - Method.size());
+    return IsIdentifier(Tag) ? Tag : std::string();
+}
+
+void LinkToTable(FunctionState &Function, const Statement &Loop)
+{
+    const bool IsArray = Loop.Text.find(" in ipairs(") != std::string::npos;
+    const auto Table = AsSymbol(LoopList(Loop.Text));
+    if (!Table)
+        return;
+    if (!IsArray)
+        Function.Program.Evidence.AddKey(*Table, Loop.Targets[0]);
+    if (Loop.Targets.size() > 1)
+        Function.Program.Evidence.AddItem(*Table, Loop.Targets[1]);
+}
+
+bool CountsItems(const std::string &Header)
+{
+    const std::string List = LoopList(Header);
+    if (Header.find(" in ipairs(") != std::string::npos)
+        return true;
+    for (const char *Ending : {":GetChildren()", ":GetDescendants()", ":GetPlayers()"})
+        if (List.ends_with(Ending))
+            return true;
+    return false;
 }
 
 // Statements that do nothing
@@ -239,10 +267,13 @@ void NameLoopVariables(FunctionState &Function, StatementList &Statements)
                      {
                          if (Current.Kind != StatementKind::For)
                              return;
-                         for (unsigned SymbolId : Current.Targets)
-                             Function.Program.Symbols[SymbolId].IsLoopVariable = true;
+                         LinkToTable(Function, Current);
                          if (!Function.Settings.InferMemberNames || Current.Targets.size() != 2)
                              return;
+                         if (CountsItems(Current.Text))
+                             Function.Program.Evidence.Suggest(Current.Targets[0], "Index", NameSource::Definition);
+                         if (const std::string Tag = FindTag(Current.Text); !Tag.empty())
+                             Function.Program.Evidence.Suggest(Current.Targets[1], Tag, NameSource::Definition);
                          const auto &Variable = Function.Program.Symbols[Current.Targets[1]];
                          const std::string Name = SingularName(LastName(Current.Text, Function.Program));
                          if (Variable.OriginalName == "Value" && !Variable.IsDebugName && !Name.empty())

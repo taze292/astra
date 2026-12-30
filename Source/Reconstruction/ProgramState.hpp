@@ -4,6 +4,7 @@
 #include "Bytecode.hpp"
 #include "ClassMembers.hpp"
 #include "ExportGraph.hpp"
+#include "NameEvidence.hpp"
 
 #include <limits>
 #include <map>
@@ -35,7 +36,6 @@ struct Symbol : SymbolTraits
     bool IsCaptured = false;
     bool IsSelf = false;
     bool IsUnused = false;
-    bool IsLoopVariable = false;
     bool IsClass = false;
     unsigned Table = None;
 };
@@ -60,11 +60,13 @@ public:
     std::vector<Symbol> Symbols;
     std::vector<ClassInfo> Classes;
     std::set<std::string> GlobalNames;
+    std::set<std::string> MethodNames;
     std::map<unsigned, std::set<unsigned>> ParentFunctions;
     std::map<unsigned, std::set<unsigned>> CapturedSymbols;
     std::map<unsigned, std::string> Locators;
 
     ExportGraph Exports;
+    NameEvidence Evidence;
     unsigned MainExportFrame = None;
 
     ProgramState(const Chunk &Bytecode, const Options &Settings);

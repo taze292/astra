@@ -2,8 +2,9 @@
 
 #include "FunctionState.hpp"
 
-#include <map>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace Astra
 {
@@ -15,6 +16,8 @@ public:
     std::string Get(unsigned SymbolId) const;
     void Set(unsigned SymbolId, std::string Hint);
 
+    void NameUpvalue(const Instruction &Instr);
+    void NameOperation(const Instruction &Instr);
     void NameMember(const Instruction &Instr, const std::string &FieldName);
 
     std::string NameCallResult(const Instruction &Call, const std::string &MethodName);
@@ -23,10 +26,12 @@ public:
 
 private:
     FunctionState &Function;
-    std::map<unsigned, std::string> Hints;
+    std::unordered_map<unsigned, std::string> Hints;
+    std::unordered_set<unsigned> Differences;
     std::string LastArgumentHint;
 
     void NameResult(const Instruction &Instr, const std::string &Name, bool MustKeep, bool IsAllowed);
+    bool IsGuard(const Instruction &Instr) const;
     void NameSecondResult(const Instruction &Call);
     void NameNewObject(const Instruction &Call);
     std::string FindWellKnownName(const Instruction &Call, const std::string &MethodName) const;

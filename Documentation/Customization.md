@@ -30,7 +30,7 @@ Settings apply in this order: internal defaults → `AstraOptions` → `AstraCon
 | `LocalPrefix` | Prefix for anonymous locals | `Value` |
 | `ArgumentPrefix` | Prefix for anonymous parameters | `Argument` |
 
-Inferred names use available debug names and hints from services, members, and constructors. They cannot recover erased names. Globals, member keys, strings, and locator metadata keep their identity.
+Inferred names use available debug names and hints from services, events, members, lists, calls, and constructors. They cannot recover erased names. Globals, member keys, strings, and locator metadata keep their identity.
 
 Set `PreserveFunctionNames=false` to apply the selected casing to recovered function names. `MethodSyntax=true` uses colon methods with lowercase `self` where safe.
 

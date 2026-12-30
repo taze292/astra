@@ -6,6 +6,7 @@
 #include "FunctionWriter.hpp"
 #include "GraphBuilder.hpp"
 #include "LocalLimiter.hpp"
+#include "NameCollector.hpp"
 #include "Placeholders.hpp"
 #include "RegionBuilder.hpp"
 #include "StateMachineBuilder.hpp"
@@ -32,6 +33,7 @@ FunctionDecompiler::FunctionDecompiler(ProgramState &Program, unsigned Prototype
                                        unsigned Depth)
     : State(Program, PrototypeId, std::move(Upvalues), Depth)
 {
+    Program.Evidence.AddParameters(PrototypeId, State.Parameters);
 }
 
 void FunctionDecompiler::NameFirstParameterSelf()
@@ -47,6 +49,11 @@ void FunctionDecompiler::UseSelf(const std::string &Text)
         State.Program.UseSelf(State.Parameters.front(), Text);
 }
 
+bool FunctionDecompiler::TakesRobloxObject() const
+{
+    return State.Settings.Naming == VariableNaming::Inferred && IsRobloxObject(State, 0);
+}
+
 std::string FunctionDecompiler::ParameterList() const
 {
     std::vector<std::string> Names;
@@ -60,6 +67,8 @@ std::string FunctionDecompiler::ParameterList() const
 std::string FunctionDecompiler::WriteBody()
 {
     StatementList Statements = BuildStatements();
+    if (State.Settings.Naming == VariableNaming::Inferred)
+        CollectNames(State);
     CleanUp(Statements);
     return WriteFunctionBody(State, Statements);
 }

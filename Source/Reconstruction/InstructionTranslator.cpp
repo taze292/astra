@@ -115,6 +115,7 @@ void InstructionTranslator::StartMethodCall(const Instruction &Instr, const std:
     MethodObject = Read(Instr.B, Instr);
     MethodRegister = Instr.A;
     IsPrivateMethod = Instr.Op == Opcode::GetPrivateField;
+    SetHint(Instr, Names.Get(Function.ReadSymbol(Instr.B, Instr.Pc)));
 }
 
 void InstructionTranslator::SetHint(const Instruction &Instr, std::string Hint)
@@ -188,6 +189,7 @@ void InstructionTranslator::Translate(const Instruction &Instr, StatementList &O
     }
 
     case Opcode::GetUpvalue:
+        Names.NameUpvalue(Instr);
         Set(Function.Upvalues.at(Instr.B).Value, true);
         break;
     case Opcode::SetUpvalue:
@@ -396,6 +398,7 @@ void InstructionTranslator::TranslateClosure(const Instruction &Instr, Statement
         Out.push_back(Function.AssignRegister(Instr.A, Instr.Pc, Known->second.Text));
         return;
     }
+    SetHint(Instr, Name);
     std::string Text = Closures.Translate(Instr, Out);
     Function.FinishedClosures[Instr.Pc] = {{Out.begin() + std::ptrdiff_t(Start), Out.end()}, Text};
     Out.push_back(Function.AssignRegister(Instr.A, Instr.Pc, std::move(Text)));
@@ -537,6 +540,7 @@ void InstructionTranslator::TranslateOperator(const Instruction &Instr, Statemen
     std::string Left = Operand(Instr.B, Operator.IsLeftConstant);
     std::string Right = Operand(Instr.C, Operator.IsRightConstant);
     std::string Text = "(" + Left + " " + Operator.Text + " " + Right + ")";
+    Names.NameOperation(Instr);
     Out.push_back(Function.AssignRegister(Instr.A, Instr.Pc, Text));
 }
 

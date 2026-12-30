@@ -1,7 +1,10 @@
 #include "NameHints.hpp"
 
 #include "Identifiers.hpp"
+#include "KnownNames.hpp"
+#include "Placeholders.hpp"
 #include "RegisterUse.hpp"
+#include "Words.hpp"
 
 #include <algorithm>
 #include <map>
@@ -17,17 +20,9 @@ bool IsLowercase(char Character)
     return Character >= 'a' && Character <= 'z';
 }
 
-bool IsGetterName(const std::string &Name)
+bool ReturnsSomething(const std::string &Name)
 {
-    for (const char *Ending : {"Signal", "Event"})
-        if (Name.ends_with(Ending))
-            return false;
-    if (Name == "GetService")
-        return false;
-    for (const char *Start : {"Get", "get", "Find", "find"})
-        if (Name.starts_with(Start))
-            return true;
-    return false;
+    return !Name.ends_with("Signal") && !Name.ends_with("Event") && Name != "GetService";
 }
 
 bool IsQuestion(const std::string &Name)
@@ -41,23 +36,6 @@ bool IsQuestion(const std::string &Name)
     return false;
 }
 
-std::string WithoutGetter(const std::string &Name)
-{
-    if (!Name.starts_with("Get") && !Name.starts_with("get"))
-        return {};
-    std::string Rest = Name.substr(3);
-    if (Rest.empty() || IsLowercase(Rest[0]))
-        return {};
-    for (const std::string Detail : {"From", "By", "For", "Async"})
-    {
-        const std::size_t Start = Rest.find(Detail);
-        const std::size_t End = Start + Detail.size();
-        if (Start != std::string::npos && (End == Rest.size() || !IsLowercase(Rest[End])))
-            Rest.erase(Start);
-    }
-    return Rest;
-}
-
 std::string NameForType(const std::string &Type)
 {
     static const std::map<std::string, std::string> Names = {
@@ -67,6 +45,13 @@ std::string NameForType(const std::string &Type)
     };
     auto Found = Names.find(Type);
     return Found == Names.end() ? Type : Found->second;
+}
+
+std::string LastPart(const std::string &Path)
+{
+    const std::size_t Dot = Path.rfind('.');
+    const std::string Last = Dot == std::string::npos ? Path : Path.substr(Dot + 1);
+    return Last == "Parent" ? "ParentModule" : Last;
 }
 
 bool LooksLikeName(const std::string &Text)
@@ -102,6 +87,13 @@ void NameHints::NameResult(const Instruction &Instr, const std::string &Name, bo
 {
     unsigned SymbolId = Function.WrittenSymbol(Instr.A, Instr.Pc);
     Set(SymbolId, Name);
+    if (IsGuard(Instr))
+        return;
+    if (IsAllowed && !Name.empty())
+        Function.Program.Evidence.Suggest(SymbolId, Name,
+                                          Name == "Clone"      ? NameSource::Returned
+                                          : IsNameOfType(Name) ? NameSource::TypeOfValue
+                                                               : NameSource::Definition);
     const auto &Variable = Function.Program.Symbols[SymbolId];
     const bool HasOtherName = !MustKeep && !HasNoName(Variable) && Variable.OriginalName != Name;
     if (!IsAllowed || Name.empty() || Variable.MustKeep || HasOtherName)
@@ -110,9 +102,53 @@ void NameHints::NameResult(const Instruction &Instr, const std::string &Name, bo
     Function.Program.Symbols[SymbolId].MustKeep = MustKeep;
 }
 
+bool NameHints::IsGuard(const Instruction &Instr) const
+{
+    const auto &Code = Function.Proto.Instructions;
+    const unsigned Node = Function.NodeAt(Instr.Pc);
+    if (Node + 1 >= Code.size() || Code[Node + 1].Op != Opcode::JumpIfNot || Code[Node + 1].A != Instr.A)
+        return false;
+    const int Target = Code[Node + 1].JumpTarget();
+    if (Target <= int(Code[Node + 1].Pc))
+        return false;
+    const unsigned Join = Function.NodeAt(unsigned(Target));
+    if (Join <= Node + 2)
+        return false;
+    const auto &Last = Code[Join - 1];
+    const bool IsPlain = Last.Op == Opcode::LoadNil || Last.Op == Opcode::LoadBoolean;
+    const auto Written = WrittenRegisters(Last, Function.Proto);
+    return !IsPlain && std::ranges::find(Written, unsigned(Instr.A)) != Written.end() &&
+           Function.WrittenSymbol(Instr.A, Last.Pc) == Function.WrittenSymbol(Instr.A, Instr.Pc);
+}
+
+void NameHints::NameUpvalue(const Instruction &Instr)
+{
+    const auto SymbolId = AsSymbol(Function.Upvalues.at(Instr.B).Value);
+    if (!SymbolId)
+        return;
+    const auto &Variable = Function.Program.Symbols[*SymbolId];
+    if (!HasNoName(Variable) && !Variable.IsParameter)
+        Set(Function.WrittenSymbol(Instr.A, Instr.Pc), Variable.OriginalName);
+}
+
+void NameHints::NameOperation(const Instruction &Instr)
+{
+    const unsigned Target = Function.WrittenSymbol(Instr.A, Instr.Pc);
+    if (Instr.Op == Opcode::Subtract)
+        Differences.insert(Target);
+    const bool IsScaled = Instr.Op == Opcode::Multiply || Instr.Op == Opcode::MultiplyConstant;
+    if (IsScaled && Get(Function.ReadSymbol(Instr.B, Instr.Pc)) == "Direction" && Function.Settings.InferMemberNames)
+        Function.Program.Evidence.Suggest(Target, "Direction", NameSource::Definition);
+}
+
 void NameHints::NameMember(const Instruction &Instr, const std::string &FieldName)
 {
     std::string Name = FieldName;
+    const bool IsOfDifference = Differences.contains(Function.ReadSymbol(Instr.B, Instr.Pc));
+    if (IsOfDifference && FieldName == "Magnitude")
+        Name = "Distance";
+    if (IsOfDifference && FieldName == "Unit")
+        Name = "Direction";
     if (FieldName == "new")
         Name = Get(Function.ReadSymbol(Instr.B, Instr.Pc)) + ".new";
     NameResult(Instr, Name, false, Function.Settings.InferMemberNames);
@@ -178,10 +214,20 @@ std::string NameHints::FindWellKnownName(const Instruction &Call, const std::str
             return "RaycastResult";
         if (MethodName == "Create" && Argument(0) == "TweenService")
             return "Tween";
+        if (MethodName == "JSONDecode")
+            return "Decoded";
+        if (MethodName == "JSONEncode")
+            return "Encoded";
+        if (MethodName == "GenerateGUID")
+            return "Guid";
         if (MethodName == "LoadAnimation")
             return "AnimationTrack";
         if (MethodName == "Clone")
-            return Argument(0).empty() ? "Clone" : Argument(0);
+            return Argument(0).empty() || Argument(0).ends_with("Parent") ? "Clone" : LastPart(Argument(0));
+        if (MethodName == "GetChildren" && !SingularName(LastPart(Argument(0))).empty())
+            return LastPart(Argument(0));
+        if (MethodName == "RequestAsync" || MethodName == "InvokeServer" || MethodName == "InvokeClient")
+            return "Response";
         return {};
     }
 
@@ -189,17 +235,19 @@ std::string NameHints::FindWellKnownName(const Instruction &Call, const std::str
     if (Callee == "require")
     {
         if (Call.B == 0)
-            return LastArgumentHint;
-        return Call.B > 1 ? Argument(1) : std::string();
+            return LastPart(LastArgumentHint);
+        return Call.B > 1 ? LastPart(Argument(1)) : std::string();
     }
     if (Callee == "Instance.new" && Call.B > 1 && !Argument(1).empty())
         return Argument(1);
     if (Callee == "pcall" || Callee == "xpcall")
         return "Success";
-    if (Callee == "tick" || Callee == "time" || Callee == "os.clock" || Callee == "os.time")
+    if (IsClock(Callee))
         return "Now";
     if (Callee == "type" || Callee == "typeof")
         return "Type";
+    if (Callee == "table.find")
+        return "Index";
     if (Callee == "getmetatable")
         return "Metatable";
     if (Callee.starts_with("Color3."))
@@ -224,9 +272,11 @@ std::string NameHints::FindGetterName(const Instruction &Call, const std::string
         return LooksLikeName(Text) ? "Is" + Text : std::string();
     if (IsQuestion(Callee))
         return Callee;
-    if (!IsGetterName(Callee))
+    if (!ReturnsSomething(Callee))
         return {};
-    return LooksLikeName(Text) ? Text : WithoutGetter(Callee);
+    const bool IsLookup = Callee.starts_with("Get") || Callee.starts_with("get") || Callee.starts_with("Find") ||
+                          Callee.starts_with("find");
+    return IsLookup && LooksLikeName(Text) ? Text : ProductName(Callee);
 }
 
 std::string NameHints::FindStringArgument(const Instruction &Call, unsigned Register) const
