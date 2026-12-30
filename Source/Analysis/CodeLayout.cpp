@@ -88,6 +88,8 @@ bool HasUnusualLayout(const EdgeList &Edges, const std::vector<int> &Dominators)
     return false;
 }
 
+}
+
 bool IsComplete(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, const std::vector<int> &Dominators)
 {
     for (unsigned Index = 0; Index < Blocks.size(); ++Index)
@@ -107,6 +109,8 @@ bool IsComplete(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, co
 
 // Writing the code in its new order
 
+namespace
+{
 Opcode InvertedJump(Opcode Op)
 {
     switch (Op)
@@ -269,24 +273,39 @@ private:
     }
 };
 
+}
+
+void WriteCodeLayout(Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget, bool KeepsOrder)
+{
+    SkipEmptyBlocks(Blocks);
+    const auto Edges = FindBlockEdges(Proto, Blocks);
+    const auto Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
+    std::vector<unsigned> Order;
+    if (!KeepsOrder)
+        Order = BlockOrder(Edges, Dominators, Budget).Find();
+    else
+        for (unsigned Block = 0; Block < Blocks.size(); ++Block)
+            if (Dominators[Block] >= 0)
+                Order.push_back(Block);
+    LayoutWriter(Proto, Blocks, Order).Write();
+}
+
+namespace
+{
 void RestoreFunction(Prototype &Proto, AnalysisBudget &Budget)
 {
     if (!HasMisplacedLoop(Proto) && !HasBackwardJump(Proto))
         return;
     auto Blocks = FindCodeBlocks(Proto);
-    auto Edges = FindBlockEdges(Proto, Blocks);
-    auto Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
+    const auto Edges = FindBlockEdges(Proto, Blocks);
+    const auto Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
     if (!RunsMisplacedLoop(Proto, Blocks, Dominators) && !HasUnusualLayout(Edges, Dominators))
         return;
     if (!IsComplete(Proto, Blocks, Dominators))
         return;
 
     RemoveKnownBranches(Proto, Blocks, Budget);
-    SkipEmptyBlocks(Blocks);
-    Edges = FindBlockEdges(Proto, Blocks);
-    Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
-    const auto Order = BlockOrder(Edges, Dominators, Budget).Find();
-    LayoutWriter(Proto, Blocks, Order).Write();
+    WriteCodeLayout(Proto, Blocks, Budget);
 }
 }
 

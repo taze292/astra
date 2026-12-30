@@ -19,6 +19,7 @@ void TestBridgeScript();
 void TestRegressions();
 void TestScrambledCode();
 void TestRandomGraphs();
+void TestSimplifiedCode();
 
 void SetCaseFilter(const char *Text);
 

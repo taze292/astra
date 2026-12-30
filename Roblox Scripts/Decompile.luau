@@ -44,6 +44,7 @@ local DefaultOptions = {
     BlankLinesBetweenGroups = 1,
     SpaceInsideTableBraces = true,
 
+    SimplifyControlFlow = true,
     OptimizationPasses = 5,
     ForceStateMachine = false,
     AllowFallback = false,

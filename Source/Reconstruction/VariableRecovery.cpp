@@ -73,7 +73,7 @@ public:
         FollowValues();
         MergeSharedValues();
         MergeUpdatedValues();
-        if (Function.Settings.PreserveRegisters)
+        if (Function.Settings.PreserveRegisters || Proto.IsSimplified)
             MergeDebugLocals();
         ChooseSymbols();
         FindDebugStarts();

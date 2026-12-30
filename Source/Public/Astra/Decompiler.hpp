@@ -70,6 +70,7 @@ struct Options
     bool NativeCaptures = true;
     bool MethodSyntax = true;
     std::string VectorConstructor = "Vector3.new";
+    bool SimplifyControlFlow = true;
     unsigned OptimizationPasses = 5;
     bool AllowFallback = false;
     bool ForceStateMachine = false;

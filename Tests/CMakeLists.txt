@@ -50,7 +50,7 @@ target_compile_definitions(AstraTests PRIVATE
 foreach(Group
         Language Classes ControlFlow EndlessLoops Output Names Locators Tables Options
         InlineFunctions BytecodeChecks DamagedBytecode CanonicalForm BridgeScript Regressions
-        ScrambledCode RandomGraphs)
+        ScrambledCode RandomGraphs SimplifiedCode)
     add_test(NAME ${Group} COMMAND AstraTests ${Group})
     set_tests_properties(${Group} PROPERTIES TIMEOUT 120)
 endforeach()

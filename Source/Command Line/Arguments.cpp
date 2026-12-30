@@ -26,6 +26,7 @@ const std::set<std::string_view> OnOffOptions = {
     "preserve-function-names",
     "preserve-registers",
     "require-locators",
+    "simplify-control-flow",
     "space-inside-table-braces",
     "state-machine",
     "strict-checks",

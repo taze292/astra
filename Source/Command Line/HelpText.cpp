@@ -60,6 +60,7 @@ Reconstruction
   --no-method-syntax             Write function Table.Name(self), not Table:Name()
   --no-native-captures           Use tables for upvalues that change
   --vector-constructor PATH      Function that makes vectors (default Vector3.new)
+  --no-simplify-control-flow     Keep dead code and flattened control flow as in the bytecode
   --optimization-passes N        Cleanup passes (0..8; default 5)
   --fallback true                Allow a state machine when control flow cannot be recovered
   --state-machine                Always write state machines, for diagnosing problems

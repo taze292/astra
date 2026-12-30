@@ -56,8 +56,9 @@ The other folders support these steps:
 Luau has no `goto`, so every jump must become an `if`, a loop, a `break`, or a `continue`. Astra tries this in order:
 
 1. **`Analysis/CodeLayout.cpp`** looks for functions with an order that the Luau compiler never writes, for example because an obfuscator moved the instructions. It removes branches that can never run and sorts the rest. Normal functions are not touched. Such files usually need `--no-strict-checks`, because Astra refuses them otherwise.
-2. **`Reconstruction/RegionBuilder.cpp`** reads the instructions from top to bottom. This works for everything that the compiler writes, and gives the nicest source.
-3. **`Reconstruction/GraphBuilder.cpp`** only runs when step 2 gives up. It ignores the order of the instructions and only looks at which block can run after which. Where a jump does not fit, it adds a variable such as `ShouldSkip` or `ShouldContinue`. A loop that can be entered in several places gets a variable called `NextStep`.
+2. **`Analysis/ControlFlowSimplifier.cpp`** only runs with the `SimplifyControlFlow` option. It follows known values (`KnownValues.cpp`) to remove branches that can never run, and `FlattenedLoops.cpp` replaces the jumps through a loop with numbered steps by jumps to the next step.
+3. **`Reconstruction/RegionBuilder.cpp`** reads the instructions from top to bottom. This works for everything that the compiler writes, and gives the nicest source.
+4. **`Reconstruction/GraphBuilder.cpp`** only runs when step 3 gives up. It ignores the order of the instructions and only looks at which block can run after which. Where a jump does not fit, it adds a variable such as `ShouldSkip` or `ShouldContinue`. A loop that can be entered in several places gets a variable called `NextStep`.
 
 If all of them give up, the result is an error, or a state machine with the `AllowFallback` option.
 
@@ -78,6 +79,7 @@ If all of them give up, the result is an error, or a state machine with the `All
 | fix one kind of instruction | `Reconstruction/InstructionTranslator.cpp` |
 | fix an `if` or a loop with the wrong shape | `Reconstruction/RegionBuilder.cpp`, `Reconstruction/ConditionBuilder.cpp` |
 | fix a function with unusual jumps | `Analysis/CodeLayout.cpp`, `Reconstruction/GraphBuilder.cpp` |
+| fix dead code or a flattened loop | `Analysis/ControlFlowSimplifier.cpp`, `Analysis/FlattenedLoops.cpp`, `Cleanup/UnusedCode.cpp` |
 | fix an `and`, an `or`, or an `if` expression | `Reconstruction/ValueBuilder.cpp`, `Reconstruction/DecisionGraph.cpp` |
 | fix a `class` or its members | `Reconstruction/ClassTranslator.cpp`; `Reconstruction/ClassMembers.cpp` finds the methods and names private members |
 | fix the items of a table | `Cleanup/TableFolder.cpp` |
