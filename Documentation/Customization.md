@@ -116,6 +116,20 @@ end
 
 `UseTabs` overrides space indentation. `BlankLinesBetweenGroups` accepts 0–3; `GroupSpacing=false` removes group separation. `SpaceInsideTableBraces` chooses between `{ Value }` and `{Value}`.
 
+## Optimized and obfuscated code
+
+```luau
+getgenv().AstraOptions = {
+    UndoOptimizations = true,
+    SimplifyControlFlow = true,
+}
+```
+
+- `UndoOptimizations` turns functions and loops that the compiler copied back into calls and loops. Turn it off to see the code as it runs.
+- `SimplifyControlFlow` removes dead code and untangles loops that an obfuscator split into numbered steps. Anything that could run a metamethod or fail stays. See [the details](Options.md#dead-code-and-flattened-control-flow).
+
+Astra also refuses damaged bytecode. For bytecode that was made by hand or by another program, turn that off with `--no-strict-checks` on the [command line](CommandLine.md#compatibility).
+
 ## Connection settings
 
 Connection settings belong in `AstraConfig` before installing the bridge:

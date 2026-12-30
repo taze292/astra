@@ -64,7 +64,7 @@ Boolean flags accept `true` or `false`; `--no-key` disables an option. Enum valu
 | `parity` | (preset) | false | Byte-parity output: `metadata=false`, `compact-arrays=false`, `undo-optimizations=false`, debug naming with preserved casing, no fallback, `simplify-control-flow=false`, and `preserve-registers=true`. Later options still apply; `false` only clears `preserve-registers` |
 | `preserve-registers` | `PreserveRegisters` | false | Keep values the compiler held in locals as locals, rebuild `local a, b = ...` groups and `x, y = y, x` assignments from debug ranges, and keep `function name()` for global closures |
 | `legacy-class-opcodes` | `LegacyClassOpcodes` | false | Read opcode 89 as `NEWCLASS` (version-100 bytecode from Luau 0.732–0.734) instead of `FASTPCALL` |
-| `strict-checks` | `StrictChecks` | true | Refuse bytecode that Luau's compiler could not have written, which finds most damaged files. Turn it off for bytecode made by hand or by another program |
+| `strict-checks` | `StrictChecks` | true | Refuse bytecode that Luau's compiler could not have written, which finds most damaged files. Turn it off for bytecode made by hand or by another program; file/API only |
 
 ### Processing limits
 

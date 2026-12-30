@@ -1,8 +1,8 @@
-const Program = new URL("../WebAssembly/astra.wasm?v=2c80dac6", import.meta.url).href;
+const Program = new URL("../WebAssembly/astra.wasm?v=19df94ee", import.meta.url).href;
 let Loading = null;
 
 export function LoadAstra() {
-    Loading ??= import("../WebAssembly/astra.js?v=2c80dac6").then((Module) => Module.default({ locateFile: () => Program }));
+    Loading ??= import("../WebAssembly/astra.js?v=19df94ee").then((Module) => Module.default({ locateFile: () => Program }));
     return Loading;
 }
 

@@ -7,19 +7,19 @@
     <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0d0b12" media="(prefers-color-scheme: dark)">
     <title>Astra: Luau bytecode, back to readable source</title>
-    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="icon" href="Assets/astra-small.svg?v=19df94ee" type="image/svg+xml">
     <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
     <link rel="preload" href="Assets/Fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="Assets/Fonts/JetBrainsMono-Medium.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
-    <link rel="stylesheet" href="Styles/Landing.css?v=2c80dac6">
+    <link rel="stylesheet" href="Styles/Base.css?v=19df94ee">
+    <link rel="stylesheet" href="Styles/Landing.css?v=19df94ee">
     <script>document.documentElement.classList.toggle("live", Boolean(document.createElement("canvas").getContext("webgl2")));</script>
-    <script src="Scripts/App.js?v=2c80dac6" defer></script>
-    <script type="module" src="Scripts/Landing.js?v=2c80dac6"></script>
+    <script src="Scripts/App.js?v=19df94ee" defer></script>
+    <script type="module" src="Scripts/Landing.js?v=19df94ee"></script>
 </head>
 <body class="landing">
     <a class="skip-link" href="#content">Skip to content</a>
-    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav></header>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#discord"/></svg></a></nav></header>
     <main id="content" tabindex="-1">
         <section class="show" id="show">
             <div class="stage in-hero" id="stage">
@@ -32,8 +32,8 @@
                         <p class="hint">Those letters are the bytes of a compiled script. Scroll to decompile it.</p>
                     </div>
                     <nav class="actions" aria-label="Main">
-                        <a class="button primary" href="decompile.html"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#code"/></svg>Decompile a file</a>
-                        <a class="button" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#download"/></svg>Download</a>
+                        <a class="button primary" href="decompile.html"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#code"/></svg>Decompile a file</a>
+                        <a class="button" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#download"/></svg>Download</a>
                     </nav>
                 </div>
 
@@ -79,7 +79,7 @@
                     <button class="button" id="replay-again" type="button">Play it again</button>
                     <button class="button" id="replay-slow" type="button">Play it 20 times slower</button>
                 </div>
-                <p>Recorded on a Ryzen 5 5600X, with 8 scripts at a time through Astra's local server. The largest one has 42,313 instructions.</p>
+                <p>Recorded with Astra 1.0.0 on a Ryzen 5 5600X, with 8 scripts at a time through Astra's local server. The largest one has 42,313 instructions.</p>
             </div>
         </section>
 
@@ -89,7 +89,7 @@
                 <li>
                     <h3>In this browser</h3>
                     <p>Drop a compiled file anywhere on this page. It never leaves your device.</p>
-                    <div><label class="button primary"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#upload"/></svg>Choose a file<input type="file" id="file" class="visually-hidden"></label></div>
+                    <div><label class="button primary"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#upload"/></svg>Choose a file<input type="file" id="file" class="visually-hidden"></label></div>
                 </li>
                 <li>
                     <h3>In your executor</h3>
@@ -106,7 +106,7 @@
     </main>
 
     <footer class="site-footer">
-        <span>Astra v1.0.0</span>
+        <span>Astra v1.1.0</span>
         <a href="docs.html">Documentation</a>
         <a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a>

@@ -1,4 +1,4 @@
-import { FloatsPerGlyph, GlowGlyph, StarGlyph } from "./GlyphField.js?v=2c80dac6";
+import { FloatsPerGlyph, GlowGlyph, StarGlyph } from "./GlyphField.js?v=19df94ee";
 
 export const SpaceCode = 32;
 export const MonoWidth = 0.6;

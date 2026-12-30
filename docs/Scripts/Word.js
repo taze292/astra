@@ -1,4 +1,4 @@
-import { MixColors, MonoWidth, SpaceCode } from "./Formations.js?v=2c80dac6";
+import { MixColors, MonoWidth, SpaceCode } from "./Formations.js?v=19df94ee";
 
 const CoverageDetail = 4;
 const SmallestCoverage = 0.02;

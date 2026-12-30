@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Astra documentation: install, configure, and integrate the Luau decompiler.">
     <title>Customization · Astra</title>
-    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="icon" href="Assets/astra-small.svg?v=19df94ee" type="image/svg+xml">
     <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
-    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
-    <link rel="stylesheet" href="Styles/Guide.css?v=2c80dac6">
-    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+    <link rel="stylesheet" href="Styles/Base.css?v=19df94ee">
+    <link rel="stylesheet" href="Styles/Guide.css?v=19df94ee">
+    <script src="Scripts/App.js?v=19df94ee" defer></script>
 </head>
 <body class="docs">
     <a class="skip-link" href="#content">Skip to content</a>
-    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
     <div class="docs-layout">
         <nav id="docs-nav" class="sidebar" aria-label="Documentation"><ul><li><a href="docs.html">Introduction</a></li><li><a href="getting-started.html">Installation</a></li><li><a href="customization.html" aria-current="page">Customization</a></li><li><a href="setups.html">CLI and integrations</a></li><li><a href="options.html">All options</a></li><li><a href="building.html">Build from source</a></li></ul><div class="mobile-links"><a href="decompile.html">Decompile bytecode</a><a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></div></nav>
         <main id="content" class="doc" tabindex="-1">
@@ -43,7 +43,7 @@ local Source = decompile(SomeScript, {
 <tr><td><code>LocalPrefix</code></td><td>Prefix for anonymous locals</td><td><code>Value</code></td></tr>
 <tr><td><code>ArgumentPrefix</code></td><td>Prefix for anonymous parameters</td><td><code>Argument</code></td></tr>
 </tbody></table></div>
-<p>Inferred names use available debug names and hints from services, members, and constructors. They cannot recover erased names. Globals, member keys, strings, and locator metadata keep their identity.</p>
+<p>Inferred names use available debug names and hints from services, events, members, lists, calls, and constructors. They cannot recover erased names. Globals, member keys, strings, and locator metadata keep their identity.</p>
 <p>Set <code>PreserveFunctionNames=false</code> to apply the selected casing to recovered function names. <code>MethodSyntax=true</code> uses colon methods with lowercase <code>self</code> where safe.</p>
 <h2 id="comments">Comments</h2>
 <div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
@@ -106,6 +106,17 @@ if Count then
 end
 </code></pre></div>
 <p><code>UseTabs</code> overrides space indentation. <code>BlankLinesBetweenGroups</code> accepts 0–3; <code>GroupSpacing=false</code> removes group separation. <code>SpaceInsideTableBraces</code> chooses between <code>{ Value }</code> and <code>{Value}</code>.</p>
+<h2 id="optimized-and-obfuscated-code">Optimized and obfuscated code</h2>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraOptions = {
+    UndoOptimizations = true,
+    SimplifyControlFlow = true,
+}
+</code></pre></div>
+<ul>
+<li><p><code>UndoOptimizations</code> turns functions and loops that the compiler copied back into calls and loops. Turn it off to see the code as it runs.</p></li>
+<li><p><code>SimplifyControlFlow</code> removes dead code and untangles loops that an obfuscator split into numbered steps. Anything that could run a metamethod or fail stays. See <a href="options.html#dead-code-and-flattened-control-flow">the details</a>.</p></li>
+</ul>
+<p>Astra also refuses damaged bytecode. For bytecode that was made by hand or by another program, turn that off with <code>--no-strict-checks</code> on the <a href="setups.html#compatibility">command line</a>.</p>
 <h2 id="connection-settings">Connection settings</h2>
 <p>Connection settings belong in <code>AstraConfig</code> before installing the bridge:</p>
 <div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">getgenv().AstraConfig = {
@@ -117,9 +128,9 @@ end
 </code></pre></div>
 <p>Run the script again after changing connection settings. Only <code>Transport</code>, which chooses between <a href="options.html#websocket-or-request">WebSocket and request</a>, also works immediately. Set <code>ErrorMode=&quot;raise&quot;</code> to raise request errors instead of returning nil. See the <a href="options.html#live-bridge-configuration">full reference</a> for queue, cache, and concurrency controls.</p></article>
             <nav class="pager" aria-label="Documentation pages"><a class="previous" href="getting-started.html"><span>Previous</span>Installation</a><a class="next" href="setups.html"><span>Next</span>CLI and integrations</a></nav>
-            <footer class="doc-footer"><span>Astra v1.0.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Customization.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
+            <footer class="doc-footer"><span>Astra v1.1.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Customization.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
         </main>
-        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#defaults-and-overrides">Defaults and overrides</a></li><li class="toc-level-2"><a href="#names">Names</a></li><li class="toc-level-2"><a href="#comments">Comments</a></li><li class="toc-level-2"><a href="#function-locators">Function locators</a></li><li class="toc-level-2"><a href="#arrays-and-spacing">Arrays and spacing</a></li><li class="toc-level-2"><a href="#connection-settings">Connection settings</a></li></ul></aside>
+        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#defaults-and-overrides">Defaults and overrides</a></li><li class="toc-level-2"><a href="#names">Names</a></li><li class="toc-level-2"><a href="#comments">Comments</a></li><li class="toc-level-2"><a href="#function-locators">Function locators</a></li><li class="toc-level-2"><a href="#arrays-and-spacing">Arrays and spacing</a></li><li class="toc-level-2"><a href="#optimized-and-obfuscated-code">Optimized and obfuscated code</a></li><li class="toc-level-2"><a href="#connection-settings">Connection settings</a></li></ul></aside>
     </div>
 </body>
 </html>

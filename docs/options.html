@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Astra documentation: install, configure, and integrate the Luau decompiler.">
     <title>Options reference · Astra</title>
-    <link rel="icon" href="Assets/astra-small.svg?v=2c80dac6" type="image/svg+xml">
+    <link rel="icon" href="Assets/astra-small.svg?v=19df94ee" type="image/svg+xml">
     <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
-    <link rel="stylesheet" href="Styles/Base.css?v=2c80dac6">
-    <link rel="stylesheet" href="Styles/Guide.css?v=2c80dac6">
-    <script src="Scripts/App.js?v=2c80dac6" defer></script>
+    <link rel="stylesheet" href="Styles/Base.css?v=19df94ee">
+    <link rel="stylesheet" href="Styles/Guide.css?v=19df94ee">
+    <script src="Scripts/App.js?v=19df94ee" defer></script>
 </head>
 <body class="docs">
     <a class="skip-link" href="#content">Skip to content</a>
-    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=2c80dac6#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html" aria-current="page">Docs</a><a href="decompile.html">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#discord"/></svg></a></nav><button type="button" class="menu-toggle" aria-controls="docs-nav" aria-expanded="false">Menu</button></header>
     <div class="docs-layout">
         <nav id="docs-nav" class="sidebar" aria-label="Documentation"><ul><li><a href="docs.html">Introduction</a></li><li><a href="getting-started.html">Installation</a></li><li><a href="customization.html">Customization</a></li><li><a href="setups.html">CLI and integrations</a></li><li><a href="options.html" aria-current="page">All options</a></li><li><a href="building.html">Build from source</a></li></ul><div class="mobile-links"><a href="decompile.html">Decompile bytecode</a><a href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a href="https://github.com/taze292/astra" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></div></nav>
         <main id="content" class="doc" tabindex="-1">
@@ -30,8 +30,8 @@
 <tr><td><code>naming</code></td><td><code>Naming</code></td><td><code>Inferred</code></td><td><code>inferred</code>, <code>debug</code>, <code>generic</code></td></tr>
 <tr><td><code>type-names</code></td><td><code>UseTypeNames</code></td><td>true</td><td>Use TableN, NumberN, etc. for anonymous values with an unambiguous type</td></tr>
 <tr><td><code>preserve-function-names</code></td><td><code>PreserveFunctionNames</code></td><td>true</td><td>Keep recovered original function bindings&#x27; spelling; false applies the selected casing</td></tr>
-<tr><td><code>infer-members</code></td><td><code>InferMemberNames</code></td><td>true</td><td>Infer local names from accessed members, and loop names from the list: <code>for _, Item in pairs(Items)</code></td></tr>
-<tr><td><code>infer-calls</code></td><td><code>InferCallNames</code></td><td>true</td><td>Infer service, module, constructor, getter, Connection, and RaycastResult names</td></tr>
+<tr><td><code>infer-members</code></td><td><code>InferMemberNames</code></td><td>true</td><td>Infer names from members, <code>Name</code> properties, setters, and lists: <code>for _, Item in pairs(Items)</code></td></tr>
+<tr><td><code>infer-calls</code></td><td><code>InferCallNames</code></td><td>true</td><td>Infer names from calls: services, modules, constructors, getters, connections, and start times</td></tr>
 <tr><td><code>local-prefix</code></td><td><code>LocalPrefix</code></td><td><code>Value</code></td><td>Prefix for anonymous locals without a selected type name; ASCII identifier, 1–32 characters</td></tr>
 <tr><td><code>argument-prefix</code></td><td><code>ArgumentPrefix</code></td><td><code>Argument</code></td><td>Prefix for anonymous parameters; same identifier rules</td></tr>
 <tr><td><code>vector-constructor</code></td><td><code>VectorConstructor</code></td><td><code>Vector3.new</code></td><td>Function that spells constant-folded vectors; a dotted identifier path such as <code>vector.create</code> for non-Roblox Luau</td></tr>
@@ -69,14 +69,16 @@
 <tbody>
 <tr><td><code>encoding</code></td><td><code>Encoding</code></td><td><code>Auto</code></td><td><code>auto</code>, <code>plain</code>, <code>roblox</code>; validate the whole instruction stream</td></tr>
 <tr><td><code>method-syntax</code></td><td><code>MethodSyntax</code></td><td>true</td><td>Recover <code>function Table:Method(...)</code> with implicit lowercase <code>self</code></td></tr>
+<tr><td><code>undo-optimizations</code></td><td><code>UndoOptimizations</code></td><td>true</td><td>Turn code that the compiler copied (<code>-O2</code>) back into function calls and loops, where the result provably does the same. Turn it off to see the code as it runs</td></tr>
 <tr><td><code>native-captures</code></td><td><code>NativeCaptures</code></td><td>true</td><td>Use native reference locals when lifetime analysis proves safe; false retains boxes</td></tr>
-<tr><td><code>simplify-control-flow</code></td><td><code>SimplifyControlFlow</code></td><td>true</td><td>Remove dead code and turn flattened control flow back into normal <code>if</code>s and loops; false shows the control flow that is in the bytecode</td></tr>
+<tr><td><code>simplify-control-flow</code></td><td><code>SimplifyControlFlow</code></td><td>true</td><td>Remove dead code and turn flattened control flow back into normal <code>if</code>s and loops; see <a href="#dead-code-and-flattened-control-flow">below</a></td></tr>
 <tr><td><code>optimization-passes</code></td><td><code>OptimizationPasses</code></td><td>5</td><td>Maximum 0–8 simplification passes; stop earlier on convergence; 0 retains noisier lowering</td></tr>
 <tr><td><code>state-machine</code></td><td><code>ForceStateMachine</code></td><td>false</td><td>Force explicit program-counter control flow for diagnostics; requires AllowFallback=true</td></tr>
 <tr><td><code>fallback</code></td><td><code>AllowFallback</code></td><td>false</td><td>Opt in to state-machine output when structuring cannot safely finish</td></tr>
-<tr><td><code>parity</code></td><td>(preset)</td><td>false</td><td>Byte-parity output: <code>metadata=false</code>, <code>compact-arrays=false</code>, debug naming with preserved casing, no fallback, <code>simplify-control-flow=false</code>, and <code>preserve-registers=true</code>. Later options still apply; <code>false</code> only clears <code>preserve-registers</code></td></tr>
+<tr><td><code>parity</code></td><td>(preset)</td><td>false</td><td>Byte-parity output: <code>metadata=false</code>, <code>compact-arrays=false</code>, <code>undo-optimizations=false</code>, debug naming with preserved casing, no fallback, <code>simplify-control-flow=false</code>, and <code>preserve-registers=true</code>. Later options still apply; <code>false</code> only clears <code>preserve-registers</code></td></tr>
 <tr><td><code>preserve-registers</code></td><td><code>PreserveRegisters</code></td><td>false</td><td>Keep values the compiler held in locals as locals, rebuild <code>local a, b = ...</code> groups and <code>x, y = y, x</code> assignments from debug ranges, and keep <code>function name()</code> for global closures</td></tr>
 <tr><td><code>legacy-class-opcodes</code></td><td><code>LegacyClassOpcodes</code></td><td>false</td><td>Read opcode 89 as <code>NEWCLASS</code> (version-100 bytecode from Luau 0.732–0.734) instead of <code>FASTPCALL</code></td></tr>
+<tr><td><code>strict-checks</code></td><td><code>StrictChecks</code></td><td>true</td><td>Refuse bytecode that Luau&#x27;s compiler could not have written, which finds most damaged files. Turn it off for bytecode made by hand or by another program; file/API only</td></tr>
 </tbody></table></div>
 <h3 id="processing-limits">Processing limits</h3>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
@@ -93,11 +95,13 @@
 <p>The legacy <code>--no-filtergc</code> flag disables both locator types. Prefer <code>--no-gc-locators</code> or <code>--no-locators</code>.</p>
 <h2 id="naming-rules">Naming rules</h2>
 <ul>
-<li><p><strong>Inferred:</strong> use debug names, useful bytecode hints, then generated names.</p></li>
+<li><p><strong>Inferred:</strong> use debug names, then names that the code supports, then generated names.</p></li>
 <li><p><strong>Debug:</strong> use debug names and numbered fallbacks.</p></li>
 <li><p><strong>Generic:</strong> number all locals and parameters, including functions.</p></li>
 <li><p><strong>Preserve casing:</strong> retain valid recovered spelling.</p></li>
 </ul>
+<p>Inferred names come from how a value is made and used, and travel through assignments, calls, and results: a function connected to <code>PlayerAdded</code> gets a <code>Player</code>, and so does every function it passes that player to. When the evidence disagrees, Astra uses the word that all names end with (<code>LeftHand</code> and <code>RightHand</code> give <code>Hand</code>) or a generated name. A general name is better than a wrong one.</p>
+<p>Variables in blocks or functions that do not overlap can share a name. A new name never hides a variable or global that the code still uses.</p>
 <p>The table that a script returns is called <code>Module</code>, and a table with <code>X.__index = X</code> is called <code>Class</code>.</p>
 <p><code>UseTypeNames=false</code> uses the configured local prefix instead of names such as Number1. <code>PreserveFunctionNames=false</code> lets the chosen casing change recovered function names.</p>
 <p>Snake casing turns <code>HTTPServer</code> into <code>http_server</code>; camel casing gives <code>httpServer</code>. Collisions and reserved words receive suffixes. Globals and member keys are unchanged.</p>
@@ -106,6 +110,22 @@
 <p><code>CompactArrays=true</code> turns a safe prefix such as <code>{ [1] = &quot;hi&quot;, [2] = &quot;bye&quot;, [4] = &quot;later&quot; }</code> into <code>{ &quot;hi&quot;, &quot;bye&quot;, [4] = &quot;later&quot; }</code>. Gaps, nils, overlapping keys, and unsafe computed values keep explicit keys. Values are not reordered.</p>
 <p><code>UseTabs</code> selects tabs; otherwise <code>IndentWidth</code> controls spaces. <code>GroupSpacing</code> and <code>BlankLinesBetweenGroups</code> control blank lines. A group is, for example, a new object with its fields, or a value with the check that uses it. Blocks and functions stand on their own.</p>
 <p>Luau allows 200 local variables per function. If a function needs more than fit, Astra puts the rest into one table called <code>Locals</code>. <code>SpaceInsideTableBraces</code> controls inline table padding. Strings and comments are unchanged.</p>
+<h2 id="dead-code-and-flattened-control-flow">Dead code and flattened control flow</h2>
+<p><code>SimplifyControlFlow=true</code> removes branches that can never run and values that nothing uses. It also untangles <em>flattened</em> loops, where an obfuscator split a function into numbered steps:</p>
+<div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">-- SimplifyControlFlow = false        -- SimplifyControlFlow = true
+local State = 1                       print(&quot;start&quot;)
+while State ~= 0 do                   print(&quot;end&quot;)
+    if State == 2 then
+        print(&quot;end&quot;)
+        State = 0
+    elseif State == 1 then
+        print(&quot;start&quot;)
+        State = 2
+    end
+end
+</code></pre></div>
+<p>It never changes what a script does. Calls, reads of tables and globals, and operators on unknown values stay, because they can run other code or fail. A loop stays as it is unless Astra knows every next step, and so does one with named steps such as <code>&quot;Idle&quot;</code>.</p>
+<p>Use <code>false</code> (<code>--no-simplify-control-flow</code>) to see the control flow that is in the bytecode.</p>
 <h2 id="comment-rules">Comment rules</h2>
 <p>The default header contains the bytecode version and core decompilation time:</p>
 <div class="code-block"><span class="code-label">luau</span><pre><code class="language-luau">-- Decompiled with Astra | Bytecode Version: 14
@@ -216,9 +236,9 @@ local Details = Bridge.LastRequest
 <li><p><strong>For one command:</strong> add <code>--low-memory</code>. It works with single files, <code>--batch</code>, and <code>--serve</code>.</p></li>
 </ul></article>
             <nav class="pager" aria-label="Documentation pages"><a class="previous" href="setups.html"><span>Previous</span>CLI and integrations</a><a class="next" href="building.html"><span>Next</span>Build from source</a></nav>
-            <footer class="doc-footer"><span>Astra v1.0.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Options.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
+            <footer class="doc-footer"><span>Astra v1.1.0</span><a href="https://github.com/taze292/astra/blob/main/Documentation/Options.md" target="_blank" rel="noopener noreferrer">Edit on GitHub</a><a href="https://discord.gg/taze" target="_blank" rel="noopener noreferrer">Discord</a></footer>
         </main>
-        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#shared-options">Shared options</a></li><li class="toc-level-3"><a href="#naming">Naming</a></li><li class="toc-level-3"><a href="#layout">Layout</a></li><li class="toc-level-3"><a href="#comments-and-locators">Comments and locators</a></li><li class="toc-level-3"><a href="#reconstruction">Reconstruction</a></li><li class="toc-level-3"><a href="#processing-limits">Processing limits</a></li><li class="toc-level-2"><a href="#naming-rules">Naming rules</a></li><li class="toc-level-2"><a href="#array-and-spacing-rules">Array and spacing rules</a></li><li class="toc-level-2"><a href="#comment-rules">Comment rules</a></li><li class="toc-level-2"><a href="#live-bridge-configuration">Live bridge configuration</a></li><li class="toc-level-3"><a href="#websocket-or-request">WebSocket or request</a></li><li class="toc-level-3"><a href="#requests-and-overrides">Requests and overrides</a></li><li class="toc-level-3"><a href="#errors-and-status">Errors and status</a></li><li class="toc-level-3"><a href="#bulk-helpers-and-cleanup">Bulk helpers and cleanup</a></li><li class="toc-level-2"><a href="#cli-and-batch-controls">CLI and batch controls</a></li><li class="toc-level-3"><a href="#memory">Memory</a></li></ul></aside>
+        <aside class="toc" aria-label="On this page"><p>On this page</p><ul><li class="toc-level-2"><a href="#shared-options">Shared options</a></li><li class="toc-level-3"><a href="#naming">Naming</a></li><li class="toc-level-3"><a href="#layout">Layout</a></li><li class="toc-level-3"><a href="#comments-and-locators">Comments and locators</a></li><li class="toc-level-3"><a href="#reconstruction">Reconstruction</a></li><li class="toc-level-3"><a href="#processing-limits">Processing limits</a></li><li class="toc-level-2"><a href="#naming-rules">Naming rules</a></li><li class="toc-level-2"><a href="#array-and-spacing-rules">Array and spacing rules</a></li><li class="toc-level-2"><a href="#dead-code-and-flattened-control-flow">Dead code and flattened control flow</a></li><li class="toc-level-2"><a href="#comment-rules">Comment rules</a></li><li class="toc-level-2"><a href="#live-bridge-configuration">Live bridge configuration</a></li><li class="toc-level-3"><a href="#websocket-or-request">WebSocket or request</a></li><li class="toc-level-3"><a href="#requests-and-overrides">Requests and overrides</a></li><li class="toc-level-3"><a href="#errors-and-status">Errors and status</a></li><li class="toc-level-3"><a href="#bulk-helpers-and-cleanup">Bulk helpers and cleanup</a></li><li class="toc-level-2"><a href="#cli-and-batch-controls">CLI and batch controls</a></li><li class="toc-level-3"><a href="#memory">Memory</a></li></ul></aside>
     </div>
 </body>
 </html>

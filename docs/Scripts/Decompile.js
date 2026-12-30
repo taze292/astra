@@ -1,8 +1,8 @@
-import { LoadAstra, TakeFile } from "./Astra.js?v=2c80dac6";
-import { CodeTrail } from "./CodeTrail.js?v=2c80dac6";
-import { MakeSky, MakeSourceText, ReadColors, Spread } from "./Formations.js?v=2c80dac6";
-import { GlyphField, Heat } from "./GlyphField.js?v=2c80dac6";
-import { LoadTitleFont, MakeWord } from "./Word.js?v=2c80dac6";
+import { LoadAstra, TakeFile } from "./Astra.js?v=19df94ee";
+import { CodeTrail } from "./CodeTrail.js?v=19df94ee";
+import { MakeSky, MakeSourceText, ReadColors, Spread } from "./Formations.js?v=19df94ee";
+import { GlyphField, Heat } from "./GlyphField.js?v=19df94ee";
+import { LoadTitleFont, MakeWord } from "./Word.js?v=19df94ee";
 
 const MaxFileBytes = 64 * 1024 * 1024;
 const MaxColoredLength = 400000;
@@ -167,7 +167,7 @@ FileInput.addEventListener("change", () => {
     FileInput.value = "";
 });
 Find("sample").addEventListener("click", async () => {
-    const Response = await fetch("Assets/Data/Galaxy.luac?v=2c80dac6");
+    const Response = await fetch("Assets/Data/Galaxy.luac?v=19df94ee");
     OpenBytes(new Uint8Array(await Response.arrayBuffer()), "Galaxy.luac");
 });
 
@@ -216,8 +216,8 @@ SaveButton.addEventListener("click", () => {
 
 async function StartField() {
     const [Bytes, Source] = await Promise.all([
-        fetch("Assets/Data/Galaxy.luac?v=2c80dac6").then((Response) => Response.arrayBuffer()),
-        fetch("Assets/Data/Galaxy.luau?v=2c80dac6").then((Response) => Response.text()),
+        fetch("Assets/Data/Galaxy.luac?v=19df94ee").then((Response) => Response.arrayBuffer()),
+        fetch("Assets/Data/Galaxy.luau?v=19df94ee").then((Response) => Response.text()),
         LoadTitleFont("Drop a file"),
         document.fonts.load('400 14px "JetBrains Mono"', "0123"),
         document.fonts.load('500 14px "JetBrains Mono"', "0123"),
