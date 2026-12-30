@@ -20,6 +20,17 @@ Programs and scripts that help with working on Astra. None of them are needed to
 ./Build/Release/AstraCorpus.exe MyBytecodeFolder --out Artifacts/Corpus
 ```
 
+## Try damaged files
+
+`AstraDamage` damages valid bytecode in many different ways and counts how often Astra refuses it. The table shows which kind of damage is not noticed:
+
+```powershell
+./Build/Release/AstraDamage.exe MyBytecodeFolder --samples 100000
+./Build/Release/AstraDamage.exe MyBytecodeFolder --check-valid
+```
+
+After changing a check in `Source/Bytecode`, run it with `--check-valid` first. No valid file may be refused, and scripts from Roblox differ a little from what `AstraCompile` writes, so use both.
+
 ## Measure
 
 `AstraBenchmark` measures how long a file takes. `CompareBuilds.ps1` compares two versions of Astra: is the output the same, which one is faster, and how much memory do they use?

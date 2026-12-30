@@ -65,4 +65,6 @@ For byte-parity testing, `parity=true` (`--parity`) writes output with no header
 
 Original comments, formatting, stripped identifiers, and source types are not recoverable exactly. Unsupported bytecode, invalid metadata, and exceeded processing limits are reported as errors. `AllowFallback=false` is the default: a reconstruction failure returns an error instead of an inserted state machine. Developers can explicitly enable fallback for diagnosis. `--stats` reports the number of fallback functions.
 
+Astra refuses bytecode that Luau's compiler could not have written. This finds most damaged files, but not all: a changed number or a changed letter in a text is still valid bytecode. `--no-strict-checks` turns these checks off for bytecode that was made by hand or by another program.
+
 Debug-stack inspection, closure identity, environment manipulation, and undefined table-order/length behavior are outside the equivalence guarantee. Review recovered code before relying on its behavior.

@@ -139,6 +139,7 @@ void CheckRefused(const std::vector<HandmadeFunction> &Functions, const std::str
     for (bool IsEncoded : {false, true})
     {
         Options Settings;
+        Settings.StrictChecks = false;
         Settings.Encoding = IsEncoded ? OpcodeEncoding::Roblox : OpcodeEncoding::Plain;
         CheckFails([&]() { ReadBytecode(MakeBytecode(Functions, IsEncoded), Settings); }, Message);
     }
@@ -194,9 +195,11 @@ void TestLaterImport(unsigned Version)
         .Constants = {MakeImport(OneNameImport(1)), MakeConstant(ConstantKind::String, ToNumberString)},
     };
     Check(RunBytecode(MakeBytecode({Function}, false, Version)) == "3:2:27;", "The test case itself is wrong");
+    Options Settings;
+    Settings.StrictChecks = false;
     for (bool IsEncoded : {false, true})
     {
-        const std::string Output = Decompile(MakeBytecode({Function}, IsEncoded, Version)).Source;
+        const std::string Output = Decompile(MakeBytecode({Function}, IsEncoded, Version), Settings).Source;
         Check(RunSource(Output) == "3:2:27;", "Does something else:\n" + Output);
     }
 }
@@ -259,7 +262,9 @@ void TestClassFormats()
             .Code = {MakeAbc(Opcode::NewClass, 0, 255), 2, ReturnNothing},
             .Constants = {ClassName, MemberName, Shape},
         };
-        const Chunk Parsed = ReadBytecode(MakeBytecode({Function}, false, 100), {});
+        Options Settings;
+        Settings.StrictChecks = false;
+        const Chunk Parsed = ReadBytecode(MakeBytecode({Function}, false, 100), Settings);
         const auto &Constants = Parsed.Prototypes[0].Constants;
         Check(Constants.size() == 3 && Constants[2].Index == 0, "The class has a wrong name");
         const std::size_t MemberCount = Numbers.size() == 5 || Numbers.size() == 3 ? 1 : 0;

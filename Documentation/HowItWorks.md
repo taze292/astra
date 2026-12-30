@@ -30,7 +30,7 @@ The names of the variables, the `if`, and the line breaks are gone. Astra has to
 
 | Step | Folder | What happens |
 | --- | --- | --- |
-| 1 | `Bytecode` | Reads the bytes of the file, checks them, and turns them into lists of instructions and constants. |
+| 1 | `Bytecode` | Reads the bytes of the file, turns them into lists of instructions and constants, and refuses everything that Luau's compiler could not have written (the files ending in `Checks.cpp`). |
 | 2 | `Analysis` | Finds out which instruction can run after which other one (the *control flow*). |
 | 3 | `Reconstruction` | Turns registers into variables, instructions into statements, and jumps into `if`, `while`, and `for`. |
 | 4 | `Cleanup` | Makes the statements look like a person wrote them. For example, `local A = 2; return A` becomes `return 2`. |

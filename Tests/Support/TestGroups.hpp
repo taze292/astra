@@ -11,6 +11,7 @@ void TestTables();
 void TestOptions();
 void TestInlineFunctions();
 void TestBytecodeChecks();
+void TestDamagedBytecode();
 void TestCanonicalForm();
 void TestBridgeScript();
 void TestRegressions();

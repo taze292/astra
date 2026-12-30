@@ -3,12 +3,10 @@
 #include "AnalysisBudget.hpp"
 #include "Bytecode.hpp"
 
-#include <bitset>
 #include <vector>
 
 namespace Astra
 {
-using RegisterSet = std::bitset<256>;
 using EdgeList = std::vector<std::vector<unsigned>>;
 
 class ControlFlow

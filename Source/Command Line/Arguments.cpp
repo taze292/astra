@@ -28,6 +28,7 @@ const std::set<std::string_view> OnOffOptions = {
     "require-locators",
     "space-inside-table-braces",
     "state-machine",
+    "strict-checks",
     "type-names",
     "upvalue-indexes",
     "upvalues",

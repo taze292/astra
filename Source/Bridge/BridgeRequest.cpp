@@ -83,10 +83,20 @@ std::string DecodeBase64(std::string_view Text)
     Bytes.reserve(Text.size() / 4 * 3);
     unsigned Bits = 0;
     unsigned BitCount = 0;
-    for (char Digit : Text.substr(0, Text.find('=')))
+    std::size_t DigitCount = 0;
+    std::size_t PaddingCount = 0;
+    for (char Digit : Text)
     {
         if (Digit == '\r' || Digit == '\n')
             continue;
+        if (Digit == '=')
+        {
+            ++PaddingCount;
+            continue;
+        }
+        if (PaddingCount)
+            throw Error("Base64 bytecode continues after its end");
+        ++DigitCount;
         Bits = Bits << 6 | Base64DigitValue(Digit);
         BitCount += 6;
         if (BitCount >= 8)
@@ -95,6 +105,11 @@ std::string DecodeBase64(std::string_view Text)
             Bytes += char(Bits >> BitCount & 0xFF);
         }
     }
+
+    const bool HasWrongPadding = PaddingCount && (PaddingCount > 2 || (DigitCount + PaddingCount) % 4 != 0);
+    const bool HasUnusedBits = Bits & ((1u << BitCount) - 1);
+    if (DigitCount % 4 == 1 || HasWrongPadding || HasUnusedBits)
+        throw Error("Base64 bytecode is incomplete or damaged");
     return Bytes;
 }
 

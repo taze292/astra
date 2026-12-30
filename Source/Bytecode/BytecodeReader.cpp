@@ -1,7 +1,11 @@
 #include "ByteReader.hpp"
 #include "Bytecode.hpp"
+#include "CodeChecks.hpp"
+#include "Identifiers.hpp"
 
+#include <algorithm>
 #include <limits>
+#include <unordered_set>
 
 namespace Astra
 {
@@ -9,10 +13,29 @@ namespace
 {
 constexpr unsigned ClassVersion = 100;
 
+struct StringEntry
+{
+    std::string Text;
+    std::uint8_t Hash = 0;
+    bool IsName = false;
+    bool IsUsed = false;
+};
+
+std::uint8_t HashName(std::string_view Text)
+{
+    auto Hash = std::uint32_t(Text.size());
+    for (std::size_t Index = Text.size(); Index > 0; --Index)
+        Hash ^= (Hash << 5) + (Hash >> 2) + static_cast<unsigned char>(Text[Index - 1]);
+    return std::uint8_t(Hash);
+}
+
 class ChunkReader
 {
 public:
-    ChunkReader(std::string_view Data, bool HasPrivateMembers) : Reader(Data), HasPrivateMembers(HasPrivateMembers) {}
+    ChunkReader(std::string_view Data, bool IsStrict, bool HasPrivateMembers)
+        : Reader(Data), IsStrict(IsStrict), HasPrivateMembers(HasPrivateMembers)
+    {
+    }
 
     // The whole file
 
@@ -22,8 +45,7 @@ public:
         ReadStrings();
 
         if (Parsed.TypeVersion == 3)
-            while (Reader.ReadByte() != 0)
-                ReadStringReference();
+            ReadTypeNames();
 
         unsigned PrototypeCount = Reader.ReadCount(8);
         if (!PrototypeCount)
@@ -35,6 +57,13 @@ public:
         Parsed.MainPrototype = Reader.ReadVarInt();
         if (Parsed.MainPrototype >= Parsed.Prototypes.size())
             Reader.Fail("main prototype index out of range");
+        if (IsStrict && Parsed.MainPrototype + 1 != Parsed.Prototypes.size())
+            Reader.Fail("the main prototype is not the last one");
+        if (IsStrict)
+        {
+            CheckMainPrototype();
+            CheckStrings();
+        }
         return std::move(Parsed);
     }
 
@@ -48,9 +77,10 @@ public:
 
 private:
     ByteReader Reader;
+    bool IsStrict;
     bool HasPrivateMembers;
     Chunk Parsed;
-    std::vector<std::string> Strings;
+    std::vector<StringEntry> Strings;
 
     void ReadVersion()
     {
@@ -64,32 +94,93 @@ private:
         if (Parsed.Version >= 4)
         {
             Parsed.TypeVersion = Reader.ReadByte();
-            if (Parsed.TypeVersion < 1 || Parsed.TypeVersion > 3)
+            const unsigned Oldest = IsStrict && Parsed.Version >= 7 ? 3 : 1;
+            const unsigned Newest = IsStrict && Parsed.Version < 5 ? 2 : 3;
+            if (Parsed.TypeVersion < Oldest || Parsed.TypeVersion > Newest)
                 Reader.Fail("unsupported type information version");
         }
     }
 
+    // Strings
+
     void ReadStrings()
     {
         unsigned Count = Reader.ReadCount();
-        Strings.reserve(std::size_t(Count) + 1);
-        Strings.emplace_back();
-        for (unsigned Index = 0; Index < Count; ++Index)
+        Strings.resize(std::size_t(Count) + 1);
+        for (unsigned Id = 1; Id <= Count; ++Id)
         {
-            unsigned Length = Reader.ReadVarInt();
-            Strings.emplace_back(Reader.ReadBytes(Length));
+            StringEntry &Entry = Strings[Id];
+            Entry.Text = Reader.ReadBytes(Reader.ReadVarInt());
+            Entry.Hash = HashName(Entry.Text);
+            Entry.IsName = IsIdentifier(Entry.Text);
         }
     }
 
-    const std::string &ReadStringReference()
+    const StringEntry &ReadOptionalString()
     {
         unsigned Id = Reader.ReadVarInt();
         if (Id >= Strings.size())
             Reader.Fail("string index out of range");
+        Strings[Id].IsUsed = true;
         return Strings[Id];
     }
 
+    const StringEntry &ReadString()
+    {
+        const StringEntry &Entry = ReadOptionalString();
+        if (&Entry == Strings.data())
+            Reader.Fail("missing string");
+        return Entry;
+    }
+
+    const std::string &ReadName()
+    {
+        const StringEntry &Entry = ReadString();
+        if (IsStrict && !Entry.IsName)
+            Reader.Fail("a variable has an impossible name");
+        return Entry.Text;
+    }
+
+    void ReadTypeNames()
+    {
+        for (unsigned Previous = 0, Index = Reader.ReadByte(); Index; Previous = Index, Index = Reader.ReadByte())
+        {
+            if (IsStrict && Index <= Previous)
+                Reader.Fail("type names are not in order");
+            ReadString();
+        }
+    }
+
+    void CheckStrings() const
+    {
+        std::unordered_set<std::string_view> Known(Strings.size());
+        for (std::size_t Id = 1; Id < Strings.size(); ++Id)
+        {
+            if (!Strings[Id].IsUsed)
+                Reader.Fail("string " + std::to_string(Id) + " is not used");
+            if (!Known.insert(Strings[Id].Text).second)
+                Reader.Fail("string " + std::to_string(Id) + " exists twice");
+        }
+    }
+
     // Functions
+
+    void CheckMainPrototype() const
+    {
+        const Prototype &Main = Parsed.Prototypes.back();
+        if (Main.UpvalueCount || Main.ParameterCount || !Main.IsVararg || !Main.Name.empty())
+            Reader.Fail("the main prototype is not a main function");
+
+        constexpr unsigned MainFlags =
+            PrototypeFlag::NativeModule | PrototypeFlag::NativeCold | PrototypeFlag::UsesExport;
+        for (const Prototype &Proto : Parsed.Prototypes)
+        {
+            if (&Proto != &Main && Proto.Flags & MainFlags)
+                Reader.Fail("only the main prototype can have this flag");
+            if (Proto.Lines.empty() != Main.Lines.empty())
+                Reader.Fail("only some prototypes have line numbers");
+        }
+    }
 
     Prototype ReadPrototype(unsigned Id)
     {
@@ -105,21 +196,33 @@ private:
         ReadConstants(Proto, Id);
         ReadChildren(Proto, Id);
         Proto.Line = Parsed.Version >= 2 ? Reader.ReadVarInt() : 0;
-        Proto.Name = ReadStringReference();
+        if (IsStrict && Parsed.Version >= 2 && !Proto.Line)
+            Reader.Fail("the line of a prototype is missing");
+        const StringEntry &Name = ReadOptionalString();
+        if (IsStrict && !Name.Text.empty() && !Name.IsName)
+            Reader.Fail("a function has an impossible name");
+        Proto.Name = Name.Text;
         if (Reader.ReadFlag())
             ReadLines(Proto);
         if (Reader.ReadFlag())
             ReadDebugNames(Proto);
+        if (IsStrict)
+        {
+            CheckTypeInformation(Proto, Parsed.TypeVersion);
+            CheckLines(Proto);
+        }
         if (Parsed.Version >= 11)
-            SkipCallFeedback(Proto);
+            ReadFeedback(Proto);
 
         if (HasSize)
         {
-            if (Proto.Flags & PrototypeFlag::Inlinable)
-                Reader.ReadVarInt64();
+            constexpr std::uint64_t UnusedCostBits = 0x8080808080808080;
+            const std::uint64_t Cost = Proto.Flags & PrototypeFlag::Inlinable ? Reader.ReadVarInt64() : 0;
+            if (IsStrict && Cost & UnusedCostBits)
+                Reader.Fail("invalid cost");
             if (Reader.Position() > Start + Size)
                 Reader.Fail("prototype size is too small");
-            if (Parsed.Version == ClassVersion && Reader.Position() < Start + Size)
+            if (IsStrict && Parsed.Version == ClassVersion && Reader.Position() < Start + Size)
                 Reader.Fail("prototype size is too large");
             Reader.ReadBytes(Start + Size - Reader.Position());
         }
@@ -138,14 +241,19 @@ private:
         if (Parsed.Version >= 4)
         {
             Proto.Flags = Reader.ReadByte();
-            unsigned TypeInfoSize = Reader.ReadVarInt();
-            Reader.ReadBytes(TypeInfoSize);
+            if (IsStrict && Proto.Flags & ~PrototypeFlag::All)
+                Reader.Fail("unknown prototype flags");
+            if (IsStrict && Proto.Flags & PrototypeFlag::Inlinable && (Parsed.Version < 12 || Proto.UpvalueCount))
+                Reader.Fail("this prototype cannot be inlinable");
+            Proto.TypeInformation = Reader.ReadBytes(Reader.ReadVarInt());
         }
     }
 
     void ReadCode(Prototype &Proto)
     {
         unsigned Count = Reader.ReadCount(4);
+        if (!Count)
+            Reader.Fail("empty prototype");
         Proto.Code.reserve(Count);
         Proto.CodeOffset = Reader.Position();
         for (unsigned Index = 0; Index < Count; ++Index)
@@ -158,8 +266,18 @@ private:
     {
         unsigned Count = Reader.ReadCount();
         Proto.Constants.reserve(Count);
+        std::vector<std::string_view> Known;
+        Known.reserve(Count);
         for (unsigned Index = 0; Index < Count; ++Index)
+        {
+            const std::size_t Start = Reader.Position();
             Proto.Constants.push_back(ReadConstant(Proto, PrototypeId));
+            Known.push_back(Reader.BytesSince(Start));
+        }
+
+        std::ranges::sort(Known);
+        if (IsStrict && std::ranges::adjacent_find(Known) != Known.end())
+            Reader.Fail("a constant exists twice");
 
         for (const auto &Value : Proto.Constants)
             if (Value.Kind == ConstantKind::Import)
@@ -181,14 +299,19 @@ private:
         case ConstantKind::Nil:
             break;
         case ConstantKind::Boolean:
-            Value.Index = Reader.ReadByte();
+            Value.Index = Reader.ReadFlag();
             break;
         case ConstantKind::Number:
             Value.Number = Reader.Read<double>();
             break;
         case ConstantKind::String:
-            Value.Text = ReadStringReference();
+        {
+            const StringEntry &Entry = ReadString();
+            Value.Text = Entry.Text;
+            Value.NameHash = Entry.Hash;
+            Value.IsName = Entry.IsName;
             break;
+        }
         case ConstantKind::Import:
             Value.Index = Reader.Read<std::uint32_t>();
             break;
@@ -198,31 +321,40 @@ private:
                 Reader.Fail("invalid closure prototype reference");
             break;
         case ConstantKind::Vector:
+            RequireVersion(5);
             for (double &Component : Value.Vector)
                 Component = Reader.Read<float>();
             break;
         case ConstantKind::DoubleVector:
-            if (Parsed.Version < 13)
-                Reader.Fail("double-precision vector constant requires bytecode version 13 or newer");
+            RequireVersion(13);
             for (double &Component : Value.Vector)
                 Component = Reader.Read<double>();
             break;
         case ConstantKind::Integer:
+            RequireVersion(8);
             Value.IsNegative = Reader.ReadFlag();
             Value.Integer = Reader.ReadVarInt64();
             break;
         case ConstantKind::Table:
         case ConstantKind::TableWithConstants:
-            ReadTableTemplate(Value, OwnIndex);
+            RequireVersion(Value.Kind == ConstantKind::Table ? 1 : 7);
+            ReadTableTemplate(Value, Proto, OwnIndex);
             break;
         case ConstantKind::ClassShape:
+            RequireVersion(10);
             ReadClassShape(Value, Proto, OwnIndex);
             break;
         }
         return Value;
     }
 
-    void ReadTableTemplate(Constant &Value, unsigned OwnIndex)
+    void RequireVersion(unsigned Version) const
+    {
+        if (IsStrict && Parsed.Version < Version)
+            Reader.Fail("this kind of constant requires bytecode version " + std::to_string(Version) + " or newer");
+    }
+
+    void ReadTableTemplate(Constant &Value, const Prototype &Proto, unsigned OwnIndex)
     {
         unsigned Count = Reader.ReadCount();
         for (unsigned Entry = 0; Entry < Count; ++Entry)
@@ -231,7 +363,8 @@ private:
             int Content = -1;
             if (Value.Kind == ConstantKind::TableWithConstants)
                 Content = Reader.Read<std::int32_t>();
-            if (Key >= OwnIndex || Content >= int(OwnIndex))
+            if (Key >= OwnIndex || Content >= int(OwnIndex) || Content < -1 ||
+                Proto.Constants[Key].Kind != ConstantKind::String)
                 Reader.Fail("invalid table template reference");
             Value.Entries.emplace_back(Key, Content);
         }
@@ -274,10 +407,13 @@ private:
         unsigned NameCount = Value.Index >> 30;
         if (!NameCount)
             Reader.Fail("empty import constant path");
+        if (IsStrict && NameCount < 3 && Value.Index << (2 + 10 * NameCount))
+            Reader.Fail("import constant path is too long");
         for (unsigned Name = 0; Name < NameCount; ++Name)
         {
             unsigned Index = (Value.Index >> (20 - 10 * Name)) & 1023;
-            if (Index >= Proto.Constants.size() || Proto.Constants[Index].Kind != ConstantKind::String)
+            if (Index >= Proto.Constants.size() || Proto.Constants[Index].Kind != ConstantKind::String ||
+                (IsStrict && !Proto.Constants[Index].IsName))
                 Reader.Fail("invalid import constant path");
         }
     }
@@ -301,8 +437,9 @@ private:
     {
         unsigned CodeSize = unsigned(Proto.Code.size());
         unsigned GroupShift = Reader.ReadByte();
-        if (GroupShift > 31 || !CodeSize)
+        if (GroupShift > 24)
             Reader.Fail("invalid line info interval");
+        Proto.LineGroupShift = GroupShift;
 
         std::uint8_t Offset = 0;
         Proto.Lines.reserve(CodeSize);
@@ -321,8 +458,14 @@ private:
                 Reader.Fail("invalid line base");
             auto Pc = std::uint64_t(Group) << GroupShift;
             auto End = std::min<std::uint64_t>(CodeSize, (std::uint64_t(Group) + 1) << GroupShift);
+            unsigned Smallest = 255;
             for (; Pc < End; ++Pc)
+            {
+                Smallest = std::min(Smallest, Proto.Lines[std::size_t(Pc)]);
                 Proto.Lines[std::size_t(Pc)] += unsigned(GroupLine);
+            }
+            if (Smallest)
+                Reader.Fail("invalid line base");
         }
     }
 
@@ -333,7 +476,7 @@ private:
         for (unsigned Index = 0; Index < LocalCount; ++Index)
         {
             DebugLocal Variable;
-            Variable.Name = ReadStringReference();
+            Variable.Name = ReadName();
             Variable.StartPc = Reader.ReadVarInt();
             Variable.EndPc = Reader.ReadVarInt();
             Variable.Register = Reader.ReadByte();
@@ -348,18 +491,27 @@ private:
             Reader.Fail("invalid debug upvalue count");
         Proto.UpvalueNames.reserve(UpvalueCount);
         for (unsigned Index = 0; Index < UpvalueCount; ++Index)
-            Proto.UpvalueNames.push_back(ReadStringReference());
+            Proto.UpvalueNames.push_back(ReadName());
     }
 
-    void SkipCallFeedback(const Prototype &Proto)
+    void ReadFeedback(Prototype &Proto)
     {
         unsigned Count = Reader.ReadCount(2);
+        Proto.Feedback.reserve(Count);
         for (unsigned Index = 0; Index < Count; ++Index)
         {
-            if (Reader.ReadByte() != 0)
+            const unsigned Kind = Reader.ReadByte();
+            const unsigned Value = Reader.ReadVarInt();
+            if (Kind == unsigned(FeedbackKind::Construct))
+            {
+                if (Parsed.Version != ClassVersion || Value >= Proto.Constants.size() ||
+                    (Proto.Constants[Value].Kind != ConstantKind::Table &&
+                     Proto.Constants[Value].Kind != ConstantKind::TableWithConstants))
+                    Reader.Fail("invalid feedback table");
+            }
+            else if (Kind != unsigned(FeedbackKind::CallTarget))
                 Reader.Fail("unknown feedback slot kind");
-            if (Reader.ReadVarInt() >= Proto.Code.size())
-                Reader.Fail("invalid feedback PC");
+            Proto.Feedback.push_back({FeedbackKind(Kind), Value});
         }
     }
 };
@@ -370,14 +522,14 @@ void DecodeWithSettings(Chunk &Parsed, const Options &Settings)
 {
     if (Settings.Encoding != OpcodeEncoding::Auto)
     {
-        DecodeInstructions(Parsed, Settings.Encoding, Settings.LegacyClassOpcodes);
+        DecodeInstructions(Parsed, Settings.Encoding, Settings);
         return;
     }
 
     std::string PlainFailure;
     try
     {
-        DecodeInstructions(Parsed, OpcodeEncoding::Plain, Settings.LegacyClassOpcodes);
+        DecodeInstructions(Parsed, OpcodeEncoding::Plain, Settings);
         return;
     }
     catch (const Error &Failure)
@@ -387,7 +539,7 @@ void DecodeWithSettings(Chunk &Parsed, const Options &Settings)
 
     try
     {
-        DecodeInstructions(Parsed, OpcodeEncoding::Roblox, Settings.LegacyClassOpcodes);
+        DecodeInstructions(Parsed, OpcodeEncoding::Roblox, Settings);
     }
     catch (const Error &Failure)
     {
@@ -397,7 +549,7 @@ void DecodeWithSettings(Chunk &Parsed, const Options &Settings)
 
 Chunk ReadWithFormat(std::string_view Data, const Options &Settings, bool HasPrivateMembers)
 {
-    ChunkReader Reader(Data, HasPrivateMembers);
+    ChunkReader Reader(Data, Settings.StrictChecks, HasPrivateMembers);
     Chunk Parsed = Reader.ReadChunk();
     DecodeWithSettings(Parsed, Settings);
     Reader.CheckTrailingBytes(Parsed.Encoding);
@@ -411,16 +563,26 @@ Chunk ReadBytecode(std::string_view Data, const Options &Settings)
         throw Error("Input exceeds configured size limit");
 
     const bool CanHaveClasses = !Data.empty() && std::uint8_t(Data[0]) == ClassVersion;
-    if (CanHaveClasses)
+    if (!CanHaveClasses)
+        return ReadWithFormat(Data, Settings, false);
+
+    std::string FirstFailure;
+    try
     {
-        try
-        {
-            return ReadWithFormat(Data, Settings, true);
-        }
-        catch (const Error &)
-        {
-        }
+        return ReadWithFormat(Data, Settings, true);
     }
-    return ReadWithFormat(Data, Settings, false);
+    catch (const Error &Failure)
+    {
+        FirstFailure = Failure.what();
+    }
+
+    try
+    {
+        return ReadWithFormat(Data, Settings, false);
+    }
+    catch (const Error &)
+    {
+        throw Error(FirstFailure);
+    }
 }
 }

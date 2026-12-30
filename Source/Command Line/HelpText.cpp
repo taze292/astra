@@ -64,6 +64,7 @@ Reconstruction
   --fallback true                Allow a state machine when control flow cannot be recovered
   --state-machine                Always write state machines, for diagnosing problems
   --legacy-class-opcodes true    Read version 100 bytecode from Luau 0.732 to 0.734
+  --no-strict-checks             Accept bytecode that Luau's compiler would not write
 
 Limits
   --max-input-bytes N            Input size (1..268435456)

@@ -27,6 +27,11 @@ public:
         return Data.size() - Offset;
     }
 
+    std::string_view BytesSince(std::size_t Start) const
+    {
+        return Data.substr(Start, Offset - Start);
+    }
+
     [[noreturn]] void Fail(const std::string &Message) const
     {
         throw Error("Byte " + std::to_string(Offset) + ": " + Message);
@@ -58,7 +63,10 @@ public:
 
     bool ReadFlag()
     {
-        return ReadByte() != 0;
+        const unsigned Value = ReadByte();
+        if (Value > 1)
+            Fail("expected 0 or 1");
+        return Value != 0;
     }
 
     std::uint64_t ReadVarInt64(unsigned Bits = 64)
@@ -72,7 +80,11 @@ public:
                 Fail("overflowing varint");
             Value |= std::uint64_t(Byte & 127) << Shift;
             if (!(Byte & 128))
+            {
+                if (Shift && !Byte)
+                    Fail("varint is longer than necessary");
                 return Value;
+            }
         }
         Fail("unterminated varint");
     }

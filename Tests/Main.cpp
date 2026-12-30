@@ -23,6 +23,7 @@ const Group Groups[] = {
     {"Options", TestOptions},
     {"InlineFunctions", TestInlineFunctions},
     {"BytecodeChecks", TestBytecodeChecks},
+    {"DamagedBytecode", TestDamagedBytecode},
     {"CanonicalForm", TestCanonicalForm},
     {"BridgeScript", TestBridgeScript},
     {"Regressions", TestRegressions},

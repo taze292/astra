@@ -4,6 +4,7 @@
 #include "Opcodes.hpp"
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -12,6 +13,8 @@
 
 namespace Astra
 {
+using RegisterSet = std::bitset<256>;
+
 struct Constant
 {
     ConstantKind Kind = ConstantKind::Nil;
@@ -22,6 +25,9 @@ struct Constant
     bool IsNegative = false;
     std::uint32_t Index = 0;
 
+    std::uint8_t NameHash = 0;
+    bool IsName = false;
+
     std::vector<std::pair<unsigned, int>> Entries;
 };
 
@@ -31,6 +37,12 @@ struct DebugLocal
     unsigned StartPc = 0;
     unsigned EndPc = 0;
     unsigned Register = 0;
+};
+
+struct FeedbackSlot
+{
+    FeedbackKind Kind = FeedbackKind::CallTarget;
+    unsigned Value = 0;
 };
 
 struct Capture
@@ -71,11 +83,16 @@ struct Prototype
     std::vector<Constant> Constants;
     std::vector<unsigned> Children;
     std::vector<unsigned> Lines;
+    unsigned LineGroupShift = 0;
+    std::string_view TypeInformation;
     std::vector<DebugLocal> Locals;
     std::vector<std::string> UpvalueNames;
+    std::vector<FeedbackSlot> Feedback;
     std::vector<Instruction> Instructions;
 
     std::vector<int> PcToInstruction;
+
+    RegisterSet ChangedUpvalues;
 
     int InstructionAt(unsigned Pc) const
     {
@@ -94,5 +111,5 @@ struct Chunk
 
 Chunk ReadBytecode(std::string_view Data, const Options &Settings);
 
-void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, bool LegacyClassOpcodes);
+void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, const Options &Settings);
 }

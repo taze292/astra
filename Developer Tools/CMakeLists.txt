@@ -7,6 +7,7 @@ endfunction()
 
 AddTool(AstraBenchmark Benchmark.cpp ToolSupport.cpp)
 AddTool(AstraParity Parity/Parity.cpp Parity/CanonicalForm.cpp Parity/LuauText.cpp ToolSupport.cpp)
+AddTool(AstraDamage Damage/Damage.cpp Damage/Damager.cpp Damage/FieldMap.cpp ToolSupport.cpp)
 
 if(AstraHasLuau)
     AddTool(AstraCompile Compile.cpp ToolSupport.cpp)

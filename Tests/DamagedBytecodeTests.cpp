@@ -1,0 +1,208 @@
+#include "Bytecode.hpp"
+#include "Luau/BytecodeBuilder.h"
+#include "LuauCompatibility.hpp"
+#include "TestGroups.hpp"
+#include "TestSupport.hpp"
+
+#include <functional>
+
+namespace Astra::Tests
+{
+namespace
+{
+const std::string Script = R"(
+local total, names = 0, {"one", "two", "three"}
+local settings = {speed = 16, jump = 50}
+local function add(amount, ...)
+    total += amount * 2
+    return math.max(total, amount), ...
+end
+for index = 1, 10 do
+    if index % 3 == 0 then
+        add(index, "third")
+    end
+end
+for key, value in pairs(settings) do
+    names[key] = string.format("%s = %d", key, value)
+end
+return total > 5, names, settings.speed
+)";
+
+bool IsAccepted(const std::string &Bytecode, bool UseStrictChecks = true)
+{
+    Options Settings;
+    Settings.StrictChecks = UseStrictChecks;
+    try
+    {
+        ReadBytecode(Bytecode, Settings);
+        return true;
+    }
+    catch (const Error &)
+    {
+        return false;
+    }
+}
+
+// Changing one instruction
+
+using ChangeWord = std::function<std::uint32_t(std::uint32_t)>;
+
+ChangeWord Add(std::uint32_t Value)
+{
+    return [Value](std::uint32_t Word)
+    {
+        return Word + Value;
+    };
+}
+
+constexpr std::uint32_t OneA = 1u << 8, OneB = 1u << 16, OneC = 1u << 24;
+
+std::string ChangeInstruction(std::string Bytecode, Opcode Op, const ChangeWord &Change, unsigned Word = 0)
+{
+    const Chunk Parsed = ReadBytecode(Bytecode, {});
+    for (const Prototype &Proto : Parsed.Prototypes)
+        for (const Instruction &Instr : Proto.Instructions)
+        {
+            if (Instr.Op != Op)
+                continue;
+            const std::uint32_t Value = Change(Proto.Code[Instr.Pc + Word]);
+            for (unsigned Byte = 0; Byte < 4; ++Byte)
+                Bytecode[Proto.CodeOffset + (Instr.Pc + Word) * 4 + Byte] = char(Value >> (Byte * 8));
+            return Bytecode;
+        }
+    throw std::runtime_error("The script has no " + OpcodeName(Op));
+}
+
+struct Change
+{
+    std::string Source;
+    Opcode Op;
+    std::uint32_t Difference;
+    std::string Message;
+    unsigned Word = 0;
+};
+
+const Change Changes[] = {
+    {"print(1)", Opcode::Return, OneA, "RETURN has an invalid operand"},
+    {"x = 1", Opcode::SetGlobal, OneC, "The hash of a name is wrong"},
+    {"local a, b = ... return b, a", Opcode::Move, OneB * 2, "has no value"},
+    {"local a = x return a == 'b', 'c'", Opcode::LoadConstant, 0u - OneB, "is not used"},
+    {"return {x, y}", Opcode::SetList, 1, "wrong position in the table", 1},
+    {"return {x, y}", Opcode::NewTable, 1, "wrong list size", 1},
+    {"return {x, y}", Opcode::NewTable, OneB * 9, "wrong number of fields"},
+    {"return math.max(x, y)", Opcode::FastCall2, OneA, "it does not belong to the called function"},
+    {"local a, b = ... return math.max(a, b)", Opcode::FastCall2, OneB, "its call uses other arguments"},
+    {"local a = ... for i = 1, a do a = -i end", Opcode::NumericForLoop, OneB, "the loop does not return to its start"},
+    {"for i = 1, x do print(i) end", Opcode::NumericForPrepare, 0u - OneB, "the loop does not continue after its end"},
+    {"for k in x do print(k) end", Opcode::GenericForLoop, OneA, "the loop"},
+    {"return x > 1", Opcode::LoadBoolean, OneC, "LOADB has an invalid operand"},
+    {"return x(...)", Opcode::Call, OneB, "an open list of values is not used"},
+    {"return x:y()", Opcode::NameCall, OneA, ""},
+    {"local a = 1 return function() a += 1 end", Opcode::CloseUpvalues, OneA, "a captured variable is not closed"},
+};
+
+void TestChange(const Change &Case)
+{
+    const std::string Bytecode = CompileLuau(Case.Source, 1, 0);
+    CheckFails([&]() { ReadBytecode(ChangeInstruction(Bytecode, Case.Op, Add(Case.Difference), Case.Word), {}); },
+               Case.Message);
+}
+
+void TestOption()
+{
+    const std::string Changed = ChangeInstruction(CompileLuau("print(1)"), Opcode::Return, Add(OneA));
+    Check(!IsAccepted(Changed), "An impossible RETURN is accepted");
+    Check(IsAccepted(Changed, false), "The option strict-checks does nothing");
+}
+
+// Roblox marks captured references with the number 255
+
+void TestCaptures()
+{
+    const std::string Bytecode = CompileLuau("local a = 1 return function() a += 1 end");
+    const Chunk Parsed = ReadBytecode(Bytecode, {});
+    const Prototype &Main = Parsed.Prototypes.back();
+    for (const Instruction &Instr : Main.Instructions)
+    {
+        if (Instr.Captures.empty())
+            continue;
+        for (unsigned Marker : {0u, 1u, 254u, 255u})
+        {
+            std::string Changed = Bytecode;
+            Changed[Main.CodeOffset + (Instr.Pc + 1) * 4 + 3] = char(Marker);
+            Check(IsAccepted(Changed) == (Marker == 0 || Marker == 255), "Wrong result for " + std::to_string(Marker));
+        }
+        return;
+    }
+    Check(false, "There is no closure");
+}
+
+// Damage in every place
+
+void TestEveryPlace(int Optimization, int Debug, bool IsEncoded)
+{
+    std::string Bytecode = CompileLuau(Script, Optimization, Debug);
+    if (IsEncoded)
+        Bytecode = EncodeForRoblox(Bytecode);
+    Check(IsAccepted(Bytecode), "The undamaged script is refused");
+
+    for (std::size_t Size = 0; Size < Bytecode.size(); ++Size)
+        Check(!IsAccepted(Bytecode.substr(0, Size)), "Accepts only " + std::to_string(Size) + " bytes");
+    for (std::size_t Extra : {1, 2, 23, 25, 100})
+        Check(!IsAccepted(Bytecode + std::string(Extra, '\0')), "Accepts extra bytes");
+
+    std::size_t AcceptedCount = 0;
+    for (std::size_t Bit = 0; Bit < Bytecode.size() * 8; ++Bit)
+    {
+        std::string Damaged = Bytecode;
+        Damaged[Bit / 8] = char(Damaged[Bit / 8] ^ (1 << (Bit % 8)));
+        AcceptedCount += IsAccepted(Damaged);
+    }
+    const double Percent = 100.0 * double(AcceptedCount) / double(Bytecode.size() * 8);
+    Check(Percent < 40, "Accepts " + std::to_string(Percent) + "% of all flipped bits");
+}
+
+// Unusual sizes
+
+void TestLongJumps()
+{
+    std::string Source = "local a = ...\nwhile a do\nif a then\n";
+    for (unsigned Index = 0; Index < 9000; ++Index)
+        Source += "a = f(a, g)\n";
+    Source += "else\nbreak\nend\nend\nreturn a";
+    Check(IsAccepted(CompileLuau(Source)), "A script with long jumps is refused");
+}
+
+void TestManyJumps()
+{
+    constexpr int JumpCount = 30000;
+    Luau::BytecodeBuilder Builder;
+    const unsigned Main = Builder.beginFunction(0, true);
+    Builder.emitABC(LOP_PREPVARARGS, 0, 0, 0);
+    Builder.emitAD(LOP_JUMP, 0, JumpCount);
+    Builder.emitABC(LOP_RETURN, 0, 1, 0);
+    for (int Index = 0; Index < JumpCount; ++Index)
+        Builder.emitAD(LOP_JUMPBACK, 0, -2);
+    Builder.emitABC(LOP_RETURN, 0, 1, 0);
+    Builder.setDebugFunctionLineDefined(1);
+    Builder.endFunction(0, 0);
+    Builder.setMainFunction(Main);
+    Builder.finalize();
+    Check(IsAccepted(Builder.getBytecode()), "Many jumps are refused");
+}
+}
+
+void TestDamagedBytecode()
+{
+    for (const Change &Case : Changes)
+        RunTest("Changed " + OpcodeName(Case.Op) + " in " + Case.Source, [&]() { TestChange(Case); });
+    RunTest("Option strict-checks", TestOption);
+    RunTest("Marked captures", TestCaptures);
+    for (int Optimization : {0, 1, 2})
+        for (int Debug : {0, 2})
+            for (bool IsEncoded : {false, true})
+                RunTest("Damage in every place", [&]() { TestEveryPlace(Optimization, Debug, IsEncoded); });
+    RunTest("Long jumps", TestLongJumps);
+    RunTest("Many jumps", TestManyJumps);
+}
+}

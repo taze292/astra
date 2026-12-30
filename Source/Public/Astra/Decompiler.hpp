@@ -38,6 +38,7 @@ struct Options
 {
     OpcodeEncoding Encoding = OpcodeEncoding::Auto;
     bool LegacyClassOpcodes = false;
+    bool StrictChecks = true;
 
     VariableCase Casing = VariableCase::Pascal;
     VariableNaming Naming = VariableNaming::Inferred;

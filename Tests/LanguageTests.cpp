@@ -208,6 +208,7 @@ void TestClosedCapture(bool CaptureAgain)
         for (bool UseStateMachine : {false, true})
         {
             Options Settings;
+            Settings.StrictChecks = false;
             Settings.NativeCaptures = UseNativeCaptures;
             Settings.ForceStateMachine = UseStateMachine;
             Settings.AllowFallback = UseStateMachine;

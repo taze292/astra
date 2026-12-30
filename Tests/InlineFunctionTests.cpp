@@ -152,6 +152,7 @@ void TestInlinedCall(const InlineCase &Case)
         for (unsigned Passes : {0u, 1u, 5u})
         {
             Options Settings;
+            Settings.StrictChecks = false;
             Settings.ForceStateMachine = UseStateMachine;
             Settings.AllowFallback = UseStateMachine;
             Settings.OptimizationPasses = Passes;
@@ -166,6 +167,7 @@ void TestComment(bool UseStateMachine, bool UseCompactUpvalues, bool UseComments
 {
     const std::string Bytecode = MakeInlinedCall({.HasManyResults = true, .IsNested = true});
     Options Settings;
+    Settings.StrictChecks = false;
     Settings.IncludeHeader = false;
     Settings.ForceStateMachine = UseStateMachine;
     Settings.AllowFallback = UseStateMachine;

@@ -48,7 +48,7 @@ target_compile_definitions(AstraTests PRIVATE
 
 foreach(Group
         Language ControlFlow EndlessLoops Output Locators Tables Options
-        InlineFunctions BytecodeChecks CanonicalForm BridgeScript Regressions)
+        InlineFunctions BytecodeChecks DamagedBytecode CanonicalForm BridgeScript Regressions)
     add_test(NAME ${Group} COMMAND AstraTests ${Group})
     set_tests_properties(${Group} PROPERTIES TIMEOUT 120)
 endforeach()

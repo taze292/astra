@@ -122,6 +122,9 @@ std::string OpcodeName(Opcode Op);
 
 unsigned InstructionWords(Opcode Op);
 
+std::uint32_t UnusedOperandBits(Opcode Op);
+unsigned FirstVersion(Opcode Op);
+
 bool WritesRegisterA(Opcode Op);
 
 bool HasJumpOffset(Opcode Op);
@@ -134,6 +137,7 @@ bool IsCall(Opcode Op);
 bool IsMethodLookup(Opcode Op);
 bool IsGenericForPrepare(Opcode Op);
 bool IsLoopInstruction(Opcode Op);
+bool FallsThrough(Opcode Op);
 
 // Constants and captures
 
@@ -162,6 +166,12 @@ enum class CaptureKind : unsigned
     Upvalue = 2,
 };
 
+enum class FeedbackKind : unsigned
+{
+    CallTarget = 0,
+    Construct = 1,
+};
+
 // Flags of a function
 
 namespace PrototypeFlag
@@ -171,6 +181,8 @@ inline constexpr unsigned NativeCold = 1 << 1;
 inline constexpr unsigned NativeFunction = 1 << 2;
 inline constexpr unsigned Inlinable = 1 << 3;
 inline constexpr unsigned UsesExport = 1 << 4;
+
+inline constexpr unsigned All = (1 << 5) - 1;
 }
 
 // Built-in functions
@@ -186,6 +198,7 @@ enum class Builtin : unsigned
     TableInsert = 52,
     TableUnpack = 53,
     SelectVararg = 57,
+    BitExtractConstant = 59,
     BufferWriteU8 = 67,
     BufferWriteU16 = 70,
     BufferWriteU32 = 73,

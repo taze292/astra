@@ -154,6 +154,7 @@ struct OptionEntry
 const OptionEntry OptionTable[] = {
     {"Encoding", "encoding", SetEncoding},
     {"LegacyClassOpcodes", "legacy-class-opcodes", Boolean(&Options::LegacyClassOpcodes)},
+    {"StrictChecks", "strict-checks", Boolean(&Options::StrictChecks)},
 
     {"Casing", "casing", SetCasing},
     {"Naming", "naming", SetNaming},

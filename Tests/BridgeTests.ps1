@@ -200,6 +200,17 @@ try {
     Send-Binary $Socket "43`nASTRA5`nLine`n`n{`"MaxInputBytes`":1}`n" $Small.Bytes
     Check ((Receive-Text $Socket).StartsWith("43`nerror`n")) 'MaxInputBytes is ignored'
 
+    $Base64 = [Convert]::ToBase64String($Small.Bytes)
+    $Lines = [Convert]::ToBase64String($Small.Bytes, 'InsertLineBreaks')
+    foreach ($Good in $Base64, $Lines, $Base64.TrimEnd('=')) {
+        Send-Text $Socket ("44`nASTRA6`nLine`n`n{}`n" + $Good)
+        Check ((Receive-Text $Socket) -ceq ("44`nok`n" + $Small.Source)) 'A base64 request gives a different result'
+    }
+    foreach ($Bad in "$Base64=AAAA", "$Base64====", ($Base64.TrimEnd('=') + '!'), $Base64.Substring(0, 41)) {
+        Send-Text $Socket ("45`nASTRA6`nLine`n`n{}`n" + $Bad)
+        Check ((Receive-Text $Socket).StartsWith("45`nerror`n")) 'Damaged base64 was accepted'
+    }
+
     $Expected = @{}
     for ($Index = 0; $Index -lt 32; $Index++) {
         $Sample = if ($Index % 2) { $Small } else { $Large }

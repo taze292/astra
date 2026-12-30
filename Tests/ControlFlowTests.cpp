@@ -120,6 +120,7 @@ void TestVariant(const std::string &Name, const std::string &Bytecode, const std
     Settings.NativeCaptures = Used.UseNativeCaptures;
     Settings.UseTabs = Used.UseTabs;
     Settings.AllowFallback = IsHandwritten || Used.UseStateMachine;
+    Settings.StrictChecks = !IsHandwritten;
 
     const Result Output = Decompile(Bytecode, Settings);
     try
@@ -134,8 +135,8 @@ void TestVariant(const std::string &Name, const std::string &Bytecode, const std
     }
     catch (const std::exception &Failure)
     {
-        throw std::runtime_error(std::string(Failure.what()) + "\nOriginal instructions:\n" + Disassemble(Bytecode) +
-                                 "\nDecompiled:\n" + Output.Source);
+        throw std::runtime_error(std::string(Failure.what()) + "\nOriginal instructions:\n" +
+                                 Disassemble(Bytecode, Settings) + "\nDecompiled:\n" + Output.Source);
     }
 
     if (!Used.UseStateMachine && Output.StateMachineFunctions != 0)

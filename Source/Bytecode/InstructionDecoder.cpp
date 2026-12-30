@@ -1,5 +1,5 @@
 #include "Bytecode.hpp"
-#include "RegisterUse.hpp"
+#include "CodeChecks.hpp"
 
 namespace Astra
 {
@@ -8,9 +8,9 @@ namespace
 class InstructionDecoder
 {
 public:
-    InstructionDecoder(Chunk &Parsed, unsigned PrototypeId, OpcodeEncoding Encoding, bool LegacyClassOpcodes)
+    InstructionDecoder(Chunk &Parsed, unsigned PrototypeId, OpcodeEncoding Encoding, const Options &Settings)
         : Parsed(Parsed), Proto(Parsed.Prototypes[PrototypeId]), PrototypeId(PrototypeId), Encoding(Encoding),
-          HasLegacyClasses(Parsed.Version == 100 && LegacyClassOpcodes)
+          HasLegacyClasses(Parsed.Version == 100 && Settings.LegacyClassOpcodes), IsStrict(Settings.StrictChecks)
     {
     }
 
@@ -25,8 +25,7 @@ public:
             Instruction Instr = DecodeInstruction(Pc);
             if (Instr.Op == Opcode::NewClosure || Instr.Op == Opcode::DuplicateClosure)
                 DecodeCaptures(Instr);
-            CheckConstants(Instr);
-            CheckRegisters(Instr);
+            CheckInstruction(Instr, Proto, Parsed.Version, IsStrict);
 
             Proto.PcToInstruction[Pc] = int(Proto.Instructions.size());
             Pc = Instr.NextPc;
@@ -44,6 +43,7 @@ private:
     unsigned PrototypeId;
     OpcodeEncoding Encoding;
     bool HasLegacyClasses;
+    bool IsStrict;
 
     // Reading opcodes and constants
 
@@ -196,283 +196,21 @@ private:
                 throw Error("Invalid capture kind");
 
             auto Kind = CaptureKind(KindNumber);
+            const unsigned Unused = Word >> 24;
+            const bool IsRobloxReference = Kind == CaptureKind::Reference && Unused == 255;
+            if (IsStrict && Unused && !IsRobloxReference)
+                throw Error("CAPTURE has an invalid operand");
             if (Instr.Op == Opcode::DuplicateClosure && Kind == CaptureKind::Reference)
                 throw Error("DUPCLOSURE cannot capture a reference");
-            if (Kind != CaptureKind::Upvalue)
-                CheckRegister(Index);
-            else if (Index >= Proto.UpvalueCount)
+            if (Kind != CaptureKind::Upvalue && Index >= Proto.StackSize)
+                throw Error("Register index out of range");
+            if (Kind == CaptureKind::Upvalue && Index >= Proto.UpvalueCount)
                 throw Error("Captured upvalue index out of range");
             Instr.Captures.push_back({Kind, Index});
         }
     }
 
     // Checking that instructions are valid
-
-    void CheckConstants(const Instruction &Instr) const
-    {
-        auto RequireKind = [&](unsigned Index, ConstantKind Kind, const char *Message)
-        {
-            if (ConstantAt(Index).Kind != Kind)
-                throw Error(Message);
-        };
-
-        switch (Instr.Op)
-        {
-        case Opcode::Capture:
-            throw Error("Orphan CAPTURE instruction");
-
-        case Opcode::LoadConstant:
-            ConstantAt(unsigned(Instr.D));
-            break;
-        case Opcode::LoadConstantExtended:
-        case Opcode::FastCall2Constant:
-            ConstantAt(Instr.Aux);
-            break;
-
-        case Opcode::DuplicateTable:
-        {
-            ConstantKind Kind = ConstantAt(unsigned(Instr.D)).Kind;
-            if (Kind != ConstantKind::Table && Kind != ConstantKind::TableWithConstants)
-                throw Error("DUPTABLE needs a table template constant");
-            break;
-        }
-
-        case Opcode::GetGlobal:
-        case Opcode::SetGlobal:
-        case Opcode::GetTableString:
-        case Opcode::SetTableString:
-        case Opcode::NameCall:
-            RequireKind(Instr.Aux, ConstantKind::String, "Expected a string constant");
-            break;
-        case Opcode::GetUserdataString:
-        case Opcode::SetUserdataString:
-        case Opcode::NameCallUserdata:
-            RequireKind(Instr.Aux & 65535, ConstantKind::String, "Expected userdata member name");
-            break;
-
-        case Opcode::GetImport:
-        {
-            RequireKind(unsigned(Instr.D), ConstantKind::Import, "GETIMPORT needs an import constant");
-            unsigned NameCount = Instr.Aux >> 30;
-            if (!NameCount)
-                throw Error("Empty import path");
-            for (unsigned Name = 0; Name < NameCount; ++Name)
-                RequireKind((Instr.Aux >> (20 - 10 * Name)) & 1023, ConstantKind::String,
-                            "Expected import path string");
-            break;
-        }
-
-        case Opcode::AddConstant:
-        case Opcode::SubtractConstant:
-        case Opcode::MultiplyConstant:
-        case Opcode::DivideConstant:
-        case Opcode::ModuloConstant:
-        case Opcode::PowerConstant:
-        case Opcode::FloorDivideConstant:
-        case Opcode::AndConstant:
-        case Opcode::OrConstant:
-            ConstantAt(Instr.C);
-            break;
-        case Opcode::ConstantSubtract:
-        case Opcode::ConstantDivide:
-            ConstantAt(Instr.B);
-            break;
-
-        case Opcode::JumpCompareNumber:
-        case Opcode::JumpCompareString:
-            ConstantAt(Instr.Aux & 0xffffff);
-            break;
-
-        case Opcode::GetUpvalue:
-        case Opcode::SetUpvalue:
-            if (Instr.B >= Proto.UpvalueCount)
-                throw Error("Upvalue index out of range");
-            break;
-
-        case Opcode::GetPrivateField:
-        case Opcode::SetPrivateField:
-            if (Instr.C >= Proto.UpvalueCount)
-                throw Error("Upvalue index out of range");
-            break;
-
-        case Opcode::NewClass:
-            RequireKind(Instr.Aux, ConstantKind::ClassShape, "NEWCLASS needs a class shape constant");
-            break;
-        case Opcode::NewClassMember:
-        {
-            bool IsPrivate = (Instr.B & 1) != 0;
-            if (!IsPrivate)
-                RequireKind(Instr.Aux, ConstantKind::String, "Expected a string constant");
-            break;
-        }
-
-        default:
-            break;
-        }
-    }
-
-    void CheckRegister(unsigned Register) const
-    {
-        if (Register >= Proto.StackSize)
-            throw Error("Register index out of range");
-    }
-
-    void CheckRegisters(const Instruction &Instr) const
-    {
-        for (unsigned Register : WrittenRegisters(Instr, Proto))
-            CheckRegister(Register);
-
-        switch (Instr.Op)
-        {
-        case Opcode::Move:
-        case Opcode::GetTableString:
-        case Opcode::GetUserdataString:
-        case Opcode::NameCall:
-        case Opcode::NameCallUserdata:
-        case Opcode::Not:
-        case Opcode::Negate:
-        case Opcode::Length:
-        case Opcode::GetTableNumber:
-        case Opcode::AddConstant:
-        case Opcode::SubtractConstant:
-        case Opcode::MultiplyConstant:
-        case Opcode::DivideConstant:
-        case Opcode::ModuloConstant:
-        case Opcode::PowerConstant:
-        case Opcode::AndConstant:
-        case Opcode::OrConstant:
-        case Opcode::FloorDivideConstant:
-        case Opcode::FastCall1:
-        case Opcode::FastCall2Constant:
-        case Opcode::Construct:
-        case Opcode::GetPrivateField:
-            CheckRegister(Instr.B);
-            break;
-
-        case Opcode::SetGlobal:
-        case Opcode::SetUpvalue:
-        case Opcode::JumpIf:
-        case Opcode::JumpIfNot:
-        case Opcode::ComparePrototype:
-        case Opcode::JumpCompareNil:
-        case Opcode::JumpCompareBoolean:
-        case Opcode::JumpCompareNumber:
-        case Opcode::JumpCompareString:
-            CheckRegister(Instr.A);
-            break;
-
-        case Opcode::ConstantSubtract:
-        case Opcode::ConstantDivide:
-            CheckRegister(Instr.C);
-            break;
-
-        case Opcode::SetTableString:
-        case Opcode::SetUserdataString:
-        case Opcode::SetTableNumber:
-        case Opcode::SetPrivateField:
-            CheckRegister(Instr.A);
-            CheckRegister(Instr.B);
-            break;
-
-        case Opcode::NewClassMember:
-            CheckRegister(Instr.A);
-            CheckRegister(Instr.C);
-            break;
-
-        case Opcode::Add:
-        case Opcode::Subtract:
-        case Opcode::Multiply:
-        case Opcode::Divide:
-        case Opcode::Modulo:
-        case Opcode::Power:
-        case Opcode::And:
-        case Opcode::Or:
-        case Opcode::FloorDivide:
-            CheckRegister(Instr.B);
-            CheckRegister(Instr.C);
-            break;
-
-        case Opcode::GetTable:
-        case Opcode::SetTable:
-            CheckRegister(Instr.A);
-            CheckRegister(Instr.B);
-            CheckRegister(Instr.C);
-            break;
-
-        case Opcode::JumpIfEqual:
-        case Opcode::JumpIfLessEqual:
-        case Opcode::JumpIfLess:
-        case Opcode::JumpIfNotEqual:
-        case Opcode::JumpIfNotLessEqual:
-        case Opcode::JumpIfNotLess:
-            CheckRegister(Instr.A);
-            CheckRegister(Instr.Aux);
-            break;
-
-        case Opcode::Concat:
-            CheckRegister(Instr.B);
-            CheckRegister(Instr.C);
-            if (Instr.B > Instr.C)
-                throw Error("Invalid CONCAT range");
-            break;
-
-        case Opcode::Call:
-        case Opcode::CallFeedback:
-            CheckRegister(Instr.A);
-            if (Instr.B)
-                CheckRegister(Instr.A + Instr.B - 1);
-            break;
-
-        case Opcode::Return:
-            if (Instr.B != 1)
-                CheckRegister(Instr.A);
-            if (Instr.B > 1)
-                CheckRegister(Instr.A + Instr.B - 2);
-            break;
-
-        case Opcode::SetList:
-            CheckRegister(Instr.A);
-            CheckRegister(Instr.B);
-            if (Instr.C > 1)
-                CheckRegister(Instr.B + Instr.C - 2);
-            break;
-
-        case Opcode::NumericForPrepare:
-        case Opcode::NumericForLoop:
-        case Opcode::GenericForPrepare:
-        case Opcode::GenericForPrepareNext:
-        case Opcode::GenericForPrepareInext:
-            CheckRegister(Instr.A + 2);
-            break;
-
-        case Opcode::GenericForLoop:
-        {
-            unsigned VariableCount = Instr.Aux & 255;
-            CheckRegister(Instr.A + 2 + VariableCount);
-            if (!VariableCount)
-                throw Error("Empty generic loop");
-            break;
-        }
-
-        case Opcode::FastCall2:
-            CheckRegister(Instr.B);
-            CheckRegister(Instr.Aux & 255);
-            break;
-        case Opcode::FastCall3:
-            CheckRegister(Instr.B);
-            CheckRegister(Instr.Aux & 255);
-            CheckRegister((Instr.Aux >> 8) & 255);
-            break;
-
-        case Opcode::NewClass:
-            if (Instr.B != 255)
-                CheckRegister(Instr.B);
-            break;
-
-        default:
-            break;
-        }
-    }
 
     void CheckJumps() const
     {
@@ -508,10 +246,14 @@ int Instruction::JumpTarget() const
     return -1;
 }
 
-void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, bool LegacyClassOpcodes)
+void DecodeInstructions(Chunk &Parsed, OpcodeEncoding Encoding, const Options &Settings)
 {
     for (unsigned PrototypeId = 0; PrototypeId < Parsed.Prototypes.size(); ++PrototypeId)
-        InstructionDecoder(Parsed, PrototypeId, Encoding, LegacyClassOpcodes).Decode();
+    {
+        InstructionDecoder(Parsed, PrototypeId, Encoding, Settings).Decode();
+        if (Settings.StrictChecks)
+            CheckFunction(Parsed, PrototypeId);
+    }
     Parsed.Encoding = Encoding;
 }
 }
