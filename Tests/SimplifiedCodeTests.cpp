@@ -82,6 +82,119 @@ end
     Check(!Contains(Source, "while"), "The loop is still there:\n" + Source);
 }
 
+void TestSelfAssignment()
+{
+    const std::string Source = DecompileCase(CompileLuau(R"LUAU(
+local Count, Object = ...
+local function Reset()
+    Count = Count
+    Object.Field = Object.Field
+end
+return Reset, function() Count += 1 end
+)LUAU",
+                                                         1, 2),
+                                             true);
+    Check(!Contains(Source, "Count = Count"), "A variable is still assigned to itself:\n" + Source);
+    Check(Contains(Source, "Object.Field = Object.Field"), "Lost a field that can run a metamethod:\n" + Source);
+}
+
+// Every operation in every place where its result is not used
+
+const std::string LoggingObjects = R"LUAU(
+local Meta = {}
+local function New() return setmetatable({}, Meta) end
+for _, Name in {"add", "sub", "mul", "div", "idiv", "mod", "pow", "concat", "unm", "call"} do
+    Meta["__" .. Name] = function() print(Name) return New() end
+end
+for _, Name in {"eq", "lt", "le"} do
+    Meta["__" .. Name] = function() print(Name) return true end
+end
+Meta.__len = function() print("len") return 1 end
+Meta.__index = function(_, Key) print("index " .. tostring(Key)) return New() end
+Meta.__newindex = function(_, Key) print("newindex " .. tostring(Key)) end
+Meta.__tostring = function() print("tostring") return "Object" end
+local function Run(Name, Function)
+    print(Name)
+    print((pcall(Function, New(), New(), 5, nil)))
+end
+)LUAU";
+
+const char *const UnusedValues[] = {
+    "A", "N", "Missing", "5", "\"text\"", "{}", "{ A.Field }", "function() return A.Field end",
+    "A.Field", "A[1]", "A[N]", "A.Field.Other", "A == B", "A ~= B", "A == 5", "A ~= nil", "N == 5", "not A", "not A.Field",
+    "A < B", "A <= B", "A > B", "A >= B", "N > 2", "N < A.Field", "A + B", "A - 1", "2 * A", "A / B", "A // B", "A % B",
+    "A ^ 2", "A .. B", "-A", "#A", "N + 1", "-N", "N .. \"text\"", "`{A}`", "A()", "A:Method()", "A.Method(B)", "math.abs(N)",
+    "math.abs(Missing)", "string.find(\"text\", \"x\")", "Missing.Field", "Missing[1]", "Missing < 1", "Missing + 1",
+    "Missing()", "#Missing", "-Missing", "N.Field.Other", "N < \"text\"", "A.X and A.Y", "A.X or A.Y",
+    "N == 5 and A.Field", "N == 6 and A.Field", "Missing and Missing.Field", "Missing or A.Field",
+    "if N == 5 then A.X else A.Y", "(A.X and A.Y) or (A == B)", "A.Field or true", "A.Field and false",
+};
+
+// VALUE is replaced with each of the values
+const char *const UnusedPlaces[] = {
+    "if VALUE then end",
+    "if not (VALUE) then end",
+    "if VALUE then else end",
+    "if VALUE then elseif B.Second then end",
+    "if (VALUE) and B.Second then end",
+    "if (VALUE) or B.Second then end",
+    "if (VALUE) or true then end",
+    "if not ((VALUE) and false) then end",
+    "if VALUE then local Inner = 1 end",
+    "local Unused = VALUE",
+    "local Unused = 1 Unused = VALUE",
+    "local First, Second = VALUE, B.Second",
+    "local Unused = VALUE Unused = nil",
+    "local Copy = VALUE local Other = Copy",
+    "for Index = 1, 2 do local Unused = VALUE end",
+    "for Index = 1, 2 do if VALUE then continue end end",
+    "while VALUE do break end",
+    "repeat local Unused = VALUE until true",
+    "repeat until (VALUE) or true",
+    "do local Unused = VALUE end print(\"after\")",
+    "local Known = false if Known then print(\"never\") local Unused = VALUE end",
+    "if N == 5 then return end local Unused = VALUE",
+    "local Unused = VALUE return N",
+    "local Captured = VALUE local function Reset() Captured = Captured end Reset() Reset()",
+    "A.Field = VALUE",
+    "N = VALUE",
+};
+
+const char *const SelfAssignments[] = {
+    "A = A",         "N = N",
+    "Missing = Missing",     "A.Field = A.Field",
+    "A[1] = A[1]",   "A[N] = A[N]",
+    "A.X.Y = A.X.Y", "Missing.Field = Missing.Field",
+    "A, B = A, B",   "A, B = B, A print(A == B)",
+    "Global = Global", "local Count = N local function Reset() Count = Count end Reset() print(Count)",
+};
+
+std::string WriteSample(std::string Statement)
+{
+    static std::size_t Number = 0;
+    return "Run(\"sample " + std::to_string(++Number) + "\", function(A, B, N, Missing)\n" + Statement + "\nend)\n";
+}
+
+std::vector<SourceCase> MakeUnusedSamples()
+{
+    std::vector<SourceCase> Cases;
+    for (const std::string Value : UnusedValues)
+    {
+        SourceCase Case{"unused " + Value, LoggingObjects};
+        for (std::string Place : UnusedPlaces)
+        {
+            Place.replace(Place.find("VALUE"), 5, Value);
+            Case.Source += WriteSample(Place);
+        }
+        Cases.push_back(Case);
+    }
+    SourceCase Case{"assigned to itself", LoggingObjects};
+    for (const char *Statement : SelfAssignments)
+        Case.Source += WriteSample(Statement);
+    Cases.push_back(Case);
+    return Cases;
+}
+
 void TestParity()
 {
     Options Settings;
@@ -103,7 +216,9 @@ void TestSimplifiedCode()
               });
     TestCases(UnchangedCases, [](const std::string &On, const std::string &Off)
               { Check(On == Off, "Changed code that has to stay:\n" + On + "\nWithout the option:\n" + Off); });
+    TestCases(MakeUnusedSamples(), [](const std::string &, const std::string &) {});
     RunTest("Metamethods stay", TestKept);
+    RunTest("Variables assigned to themselves", TestSelfAssignment);
     RunTest("Parity turns it off", TestParity);
 }
 }

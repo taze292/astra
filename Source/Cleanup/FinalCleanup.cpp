@@ -128,6 +128,14 @@ bool IsEmptyIf(const Statement &Current)
 
 bool WritesItself(const Statement &Current)
 {
+    if (Current.Kind == StatementKind::Raw)
+    {
+        const std::size_t Equals = Current.Text.find(" = ");
+        if (Equals == std::string::npos)
+            return false;
+        const std::string Target = Current.Text.substr(0, Equals);
+        return AsSymbol(Target) && Target == Current.Text.substr(Equals + 3);
+    }
     return Current.Kind == StatementKind::Assign && Current.Targets.size() == 1 &&
            Current.Text == SymbolPlaceholder(Current.Targets[0]);
 }
