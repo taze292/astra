@@ -7,6 +7,28 @@
 namespace Astra::Tests
 {
 inline const std::vector<SourceCase> ClassCases = {
+    {"methods that keep a constant argument", R"(
+local function Make(Kind, Sound)
+    local class Animal
+        public Name
+        function GetKind(self) return Kind end
+        function Speak(self) return self.Name .. Sound end
+    end
+    return Animal
+end
+local Dog = Make("dog", " barks")
+local Cat = Make("cat", " meows")
+local Rex, Tom = Dog({ Name = "Rex" }), Cat({ Name = "Tom" })
+return Rex:Speak(), Tom:Speak(), Rex:GetKind(), Tom:GetKind()
+)"},
+    {"fields that are given twice", R"(
+local function Call(Text) return Text .. "!" end
+local class Box public Value end
+local A = Box({ Value = Call("early"), Value = "late" })
+local B = Box({ Value = "late", Value = Call("early") })
+local C = Box({ Value = "first", Value = "second" })
+return A.Value, B.Value, C.Value
+)"},
     {"fields and methods", R"(
 local class Point
     public X

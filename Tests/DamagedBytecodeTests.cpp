@@ -2,6 +2,7 @@
 #include "Bytecode.hpp"
 #include "Luau/BytecodeBuilder.h"
 #include "LuauCompatibility.hpp"
+#include "LuauFlags.hpp"
 #include "TestGroups.hpp"
 #include "TestSupport.hpp"
 
@@ -155,10 +156,12 @@ void TestIgnoredBits(int Optimization, std::uint32_t Noise)
             const std::size_t Offset = Proto.CodeOffset + Instr.Pc * 4;
             AddNoise(Offset, UsedOperandBits(Instr.Op));
             if (InstructionWords(Instr.Op) == 2)
-                AddNoise(Offset + 4, UsedAuxBits(Instr.Op) & (Instr.Op == Opcode::GetImport ? UsedImportBits(Instr.Aux) : ~0u));
+                AddNoise(Offset + 4,
+                         UsedAuxBits(Instr.Op) & (Instr.Op == Opcode::GetImport ? UsedImportBits(Instr.Aux) : ~0u));
         }
     Check(Changed != Bytecode, "Nothing was changed");
-    Check(Decompile(Changed, Settings).Source == Decompile(Bytecode, Settings).Source, "Ignored bits change the result");
+    Check(Decompile(Changed, Settings).Source == Decompile(Bytecode, Settings).Source,
+          "Ignored bits change the result");
 }
 
 void TestLineGroups()
@@ -193,6 +196,67 @@ return first, second, wrap(value)
 )",
                                              2, 1);
     Check(IsAccepted(Bytecode), "Refuses a function that was inlined with DUPCLOSURE and with NEWCLOSURE");
+}
+
+// The order of constants
+
+const std::string ClassWithConstants = R"(
+local function Make(Kind, Sound)
+    local class Animal
+        public Name
+        function GetKind(self) return Kind end
+        function GetSound(self) return Sound end
+        function Speak(self) return self.Name .. Kind end
+    end
+    return Animal
+end
+local Dog = Make("dog", "bark")
+return Dog({ Name = "Rex" }):Speak(), "dog"
+)";
+
+const std::string ValidOrders[] = {
+    ClassWithConstants,
+    "local class Box public Value end return Box({ Value = f('early'), Value = 'late' }), 'end'",
+    "local class Box public Value end return Box({ Value = 'late', Value = f('early') }), Box({ Value = 'x', Value = "
+    "'y' })",
+    "return { a = f('early'), a = 'late' }, { a = 'late', a = f('early') }, { a = 'unused', a = 'used' }",
+    "local one, two = { a = 'y' }, { a = 'unused', a = 'y' } return one, two, { a = f('b'), a = 'c' }, 'end'",
+};
+
+void TestValidOrder(const std::string &Source)
+{
+    const Tools::ClassFlags WithClasses;
+    for (int Optimization : {0, 1, 2})
+        for (int Debug : {0, 2})
+        {
+            const std::string Bytecode = CompileLuau(Source, Optimization, Debug);
+            ReadBytecode(Bytecode, {});
+            ReadBytecode(EncodeForRoblox(Bytecode), {});
+        }
+}
+
+void TestManyTemplates()
+{
+    std::string Source = "local list = {}\n";
+    for (int Index = 0; Index < 33000; ++Index)
+        Source += "list['a" + std::to_string(Index) + "']=1 ";
+    ReadBytecode(CompileLuau(Source + "return { x = f('y'), z = 'w' }, function() end, a1.a2", 1, 0), {});
+}
+
+const Change WrongOrders[] = {
+    {"return 'a', 'b', 'b', 'a'", Opcode::LoadConstant, OneB, "The constants are not in order"},
+    {"local class A end return 'a', 'b', 'b', 'a'", Opcode::LoadConstant, OneB, "The constants are not in order"},
+    {ClassWithConstants, Opcode::LoadConstant, OneB * 2, "The constants are not in order"},
+    {"local class A end local class B end", Opcode::NewClass, 2, "The constants are not in order", 1},
+    {"return { a = 'x', b = f() }, 'c', 'd', 'd', 'c'", Opcode::LoadConstant, OneB, "The constants are not in order"},
+};
+
+void TestWrongOrder(const Change &Case)
+{
+    const Tools::ClassFlags WithClasses;
+    const std::string Bytecode = CompileLuau(Case.Source, 2, 0);
+    CheckFails([&]() { ReadBytecode(ChangeInstruction(Bytecode, Case.Op, Add(Case.Difference), Case.Word), {}); },
+               Case.Message);
 }
 
 // Damage in every place
@@ -261,6 +325,14 @@ void TestDamagedBytecode()
             RunTest("Ignored bits", [&]() { TestIgnoredBits(Optimization, Noise); });
     RunTest("Line groups", TestLineGroups);
     RunTest("Inlined closures", TestInlinedClosures);
+    if (Tools::ClassFlags::AreAvailable())
+    {
+        for (const std::string &Source : ValidOrders)
+            RunTest("Order of constants in " + Source, [&]() { TestValidOrder(Source); });
+        for (const Change &Case : WrongOrders)
+            RunTest("Wrong order of constants in " + Case.Source, [&]() { TestWrongOrder(Case); });
+    }
+    RunTest("Many templates", TestManyTemplates);
     for (int Optimization : {0, 1, 2})
         for (int Debug : {0, 2})
             for (bool IsEncoded : {false, true})
