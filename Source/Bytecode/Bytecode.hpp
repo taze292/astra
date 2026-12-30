@@ -106,10 +106,16 @@ struct Prototype
 
     RegisterSet ChangedUpvalues;
     bool UsesFirstParameter = false;
+    unsigned AddedRegisters = 0;
     unsigned AddedConstants = 0;
     unsigned AddedUpvalues = 0;
 
     bool IsSimplified = false;
+
+    unsigned OpenEnd() const
+    {
+        return StackSize - AddedRegisters;
+    }
 
     int InstructionAt(unsigned Pc) const
     {

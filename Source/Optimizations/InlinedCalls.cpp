@@ -403,6 +403,7 @@ public:
                           { return Local.StartPc >= Start && Local.EndPc <= End && Local.StartPc < End; });
         }
         Proto.StackSize += Largest;
+        Proto.AddedRegisters += Largest;
         Edits[Caller] = std::move(Changes);
     }
 

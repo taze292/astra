@@ -126,6 +126,12 @@ private:
                !Variable.IsDebugName && !Variable.KeepSpelling;
     }
 
+    bool HasOneValue(unsigned SymbolId) const
+    {
+        const bool IsGiven = Program.Symbols[SymbolId].IsParameter && !Uses.LoopVariables.contains(SymbolId);
+        return Uses.WriteCount(SymbolId) + IsGiven <= 1;
+    }
+
     bool ReplaceCopy(StatementEditor &List, std::size_t Index)
     {
         const unsigned Target = List[Index].Targets[0];
@@ -171,7 +177,7 @@ private:
         const unsigned WriteCount = Uses.WriteCount(Source);
         if (WriteCount == 0)
             return Variable.IsParameter || Variable.Owner != Function.Id;
-        if (WriteCount == 1)
+        if (HasOneValue(Source))
         {
             if (Uses.LoopVariables.contains(Source))
                 return true;
@@ -386,7 +392,7 @@ private:
         if (!CanInline(Target) || Uses.ReadCount(Target) != 1 || !Current.IsPure || Contains(Current.Text, "\n"))
             return false;
         for (unsigned SymbolId : FindSymbols(Current.Text))
-            if (!Function.IsStable(SymbolId) || Uses.WriteCount(SymbolId) > 1)
+            if (!Function.IsStable(SymbolId) || !HasOneValue(SymbolId))
                 return false;
 
         const std::string Name = SymbolPlaceholder(Target);
@@ -507,8 +513,8 @@ private:
             if (User.Kind == StatementKind::Raw && !Program.Symbols[SymbolsBefore[0]].IsBoxed &&
                 Before == First + " = ")
                 return true;
-            if (Function.IsStable(SymbolsBefore[0]) && Uses.WriteCount(SymbolsBefore[0]) <= 1 &&
-                Before.starts_with(First) && RunsLast(Before.substr(First.size())))
+            if (Function.IsStable(SymbolsBefore[0]) && HasOneValue(SymbolsBefore[0]) && Before.starts_with(First) &&
+                RunsLast(Before.substr(First.size())))
                 return true;
         }
 

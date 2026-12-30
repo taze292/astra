@@ -2,6 +2,7 @@
 
 #include "CodeEditor.hpp"
 #include "CounterFormula.hpp"
+#include "RegisterUse.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -226,7 +227,8 @@ private:
                 LongRunEnd = Loop.End();
                 return {};
             }
-            if (Loop.Rounds < 2 || HasEarlierRound(Loop) || IsShifted(Loop) || !LooksUnrolled(Loop))
+            if (Loop.Rounds < 2 || HasEarlierRound(Loop) || IsShifted(Loop) || CarriesTemporaries(Loop) ||
+                !LooksUnrolled(Loop))
                 continue;
             if (IsUnrolled(Loop))
                 return {std::move(Loop)};
@@ -336,6 +338,38 @@ private:
         {
             UnrolledLoop Later{Loop.First + Shift, Loop.Length, 1, {}, {}};
             if (Later.First + Later.Length <= Count && GoesBack(Later) && CountRounds(Later) >= Loop.Rounds)
+                return true;
+        }
+        return false;
+    }
+
+    // Values that one round leaves for the next
+
+    std::size_t CountCarried(const UnrolledLoop &Loop) const
+    {
+        RegisterSet Read;
+        RegisterSet Written;
+        for (unsigned Node = Loop.First; Node < Loop.First + Loop.Length; ++Node)
+        {
+            for (unsigned Register : ReadRegisters(Code[Node], Proto))
+                if (!Written.test(Register))
+                    Read.set(Register);
+            for (unsigned Register : WrittenRegisters(Code[Node], Proto))
+                Written.set(Register);
+        }
+        return (Read & Written).count();
+    }
+
+    bool CarriesTemporaries(const UnrolledLoop &Loop) const
+    {
+        const std::size_t Carried = CountCarried(Loop);
+        for (unsigned Shift = 1; Carried > 0 && Shift < Loop.Length; ++Shift)
+        {
+            Budget.Spend(Loop.Length);
+            const UnrolledLoop Later{Loop.First + Shift, Loop.Length, 1, {}, {}};
+            if (Later.First + Later.Length > Count)
+                break;
+            if (CountCarried(Later) < Carried && CountRounds(Later) >= Loop.Rounds)
                 return true;
         }
         return false;
@@ -649,6 +683,7 @@ bool RestoreUnrolledLoops(Prototype &Proto, const std::vector<LineRange> &OtherF
     for (const auto &Loop : Loops)
         Changes.push_back(LoopWriter(Proto, Loop, Proto.StackSize).Write());
     Proto.StackSize += LoopRegisters + FormulaRegisters;
+    Proto.AddedRegisters += LoopRegisters + FormulaRegisters;
     ChangeCode(Proto, Changes);
     return true;
 }

@@ -15,7 +15,7 @@ RegisterRange MakeRange(unsigned First, unsigned End)
 std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &Proto)
 {
     std::vector<unsigned> Registers;
-    ForEachReadRegister(Instr, Proto.StackSize, [&](unsigned Register) { Registers.push_back(Register); });
+    ForEachReadRegister(Instr, Proto.OpenEnd(), [&](unsigned Register) { Registers.push_back(Register); });
     return Registers;
 }
 
@@ -30,10 +30,10 @@ RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto)
     {
     case Opcode::Call:
     case Opcode::CallFeedback:
-        return MakeRange(Instr.A, Instr.C ? Instr.A + Instr.C - 1 : Proto.StackSize);
+        return MakeRange(Instr.A, Instr.C ? Instr.A + Instr.C - 1 : Proto.OpenEnd());
 
     case Opcode::GetVarargs:
-        return MakeRange(Instr.A, Instr.B ? Instr.A + Instr.B - 1 : Proto.StackSize);
+        return MakeRange(Instr.A, Instr.B ? Instr.A + Instr.B - 1 : Proto.OpenEnd());
 
     case Opcode::NumericForPrepare:
     case Opcode::NumericForLoop:

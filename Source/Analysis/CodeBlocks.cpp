@@ -115,7 +115,7 @@ void PutBodiesBeforeTails(const Prototype &Proto, const std::vector<CodeBlock> &
         const unsigned Tail = Blocks[Index].Target;
         if (!EndsWithGenericPrepare(Proto, Blocks[Index]))
             continue;
-        if (SourceCounts[Tail] > 1)
+        if (SourceCounts[Tail] > 1 && Blocks[Tail].Target != Tail)
             std::erase(Edges[Index], Tail);
         else
             std::erase(Edges[Tail], Blocks[Tail].Target);

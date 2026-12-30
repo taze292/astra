@@ -122,7 +122,7 @@ void OpenValues::Store(const Instruction &Producer, const std::string &Packed, S
     Out.push_back(MakeStatement(StatementKind::Raw, SymbolPlaceholder(Function.ResultsSymbol) + " = " + Packed));
     Out.push_back(MakeStatement(StatementKind::Raw,
                                 SymbolPlaceholder(Function.ResultBaseSymbol) + " = " + std::to_string(Producer.A)));
-    for (unsigned Register = Producer.A; Register < Proto.StackSize; ++Register)
+    for (unsigned Register = Producer.A; Register < Proto.OpenEnd(); ++Register)
     {
         std::string Item = ItemText(Function.ResultsSymbol, std::to_string(Register - Producer.A + 1));
         Out.push_back(Function.AssignRegister(Register, Producer.Pc, Item, true));
@@ -197,7 +197,7 @@ std::vector<std::string> OpenValues::Take(const Instruction &Consumer, unsigned 
     };
 
     Emit("local " + SymbolPlaceholder(Table) + " = {}");
-    for (unsigned Register = First; Register < Proto.StackSize; ++Register)
+    for (unsigned Register = First; Register < Proto.OpenEnd(); ++Register)
         Emit("if " + ResultBase + " > " + std::to_string(Register) + " then " +
              ItemText(Table, std::to_string(Register - First + 1)) + " = " + Function.ReadText(Register, Consumer.Pc) +
              " end");
@@ -245,7 +245,7 @@ void OpenValues::TakeForList(const Instruction &Consumer, StatementList &Out)
     {
         Function.NeedsResultBase = true;
         std::string ResultBase = SymbolPlaceholder(Function.ResultBaseSymbol);
-        for (unsigned Register = First; Register < Proto.StackSize; ++Register)
+        for (unsigned Register = First; Register < Proto.OpenEnd(); ++Register)
             Emit("if " + ResultBase + " > " + std::to_string(Register) + " then " + List + "[" +
                  std::to_string(FirstIndex + Register - First) + "] = " + Read(Register) + " end");
         ItemIndex =
