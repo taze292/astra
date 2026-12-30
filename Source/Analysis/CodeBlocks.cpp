@@ -1,0 +1,151 @@
+#include "CodeBlocks.hpp"
+
+namespace Astra
+{
+namespace
+{
+unsigned TargetNode(const Prototype &Proto, const Instruction &Instr)
+{
+    return unsigned(Proto.InstructionAt(unsigned(Instr.JumpTarget())));
+}
+
+bool EndsBlock(const Instruction &Instr)
+{
+    return Instr.JumpTarget() >= 0 || Instr.Op == Opcode::Return;
+}
+}
+
+// Splitting the code
+
+std::vector<CodeBlock> FindCodeBlocks(const Prototype &Proto)
+{
+    const auto &Instructions = Proto.Instructions;
+    const auto Count = unsigned(Instructions.size());
+    std::vector<bool> StartsBlock(Count + 1);
+    StartsBlock[0] = true;
+    for (unsigned Node = 0; Node < Count; ++Node)
+    {
+        if (!EndsBlock(Instructions[Node]))
+            continue;
+        StartsBlock[Node + 1] = true;
+        if (Instructions[Node].JumpTarget() >= 0)
+            StartsBlock[TargetNode(Proto, Instructions[Node])] = true;
+    }
+
+    std::vector<unsigned> BlockAt(Count + 1, CodeBlock::None);
+    std::vector<CodeBlock> Blocks;
+    for (unsigned Node = 0; Node < Count; ++Node)
+    {
+        if (StartsBlock[Node])
+            Blocks.push_back({Node, Node});
+        Blocks.back().End = Node + 1;
+        BlockAt[Node] = unsigned(Blocks.size()) - 1;
+    }
+
+    for (auto &Block : Blocks)
+    {
+        const auto &Last = Instructions[Block.End - 1];
+        if (Last.Op == Opcode::Return)
+            continue;
+        const unsigned Target = Last.JumpTarget() < 0 ? CodeBlock::None : BlockAt[TargetNode(Proto, Last)];
+        if (IsJump(Last.Op) || Last.Op == Opcode::LoadBoolean)
+        {
+            Block.Next = Target == CodeBlock::None ? BlockAt[Block.End] : Target;
+            if (IsJump(Last.Op))
+                --Block.End;
+            continue;
+        }
+        Block.Target = Target;
+        if (!IsGenericForPrepare(Last.Op))
+            Block.Next = BlockAt[Block.End];
+    }
+    return Blocks;
+}
+
+void SkipEmptyBlocks(std::vector<CodeBlock> &Blocks)
+{
+    auto Skip = [&](unsigned Block)
+    {
+        for (std::size_t Step = 0; Step < Blocks.size() && Block != CodeBlock::None; ++Step)
+        {
+            if (!Blocks[Block].IsEmpty() || Blocks[Block].Next == Block)
+                break;
+            Block = Blocks[Block].Next;
+        }
+        return Block;
+    };
+    for (auto &Block : Blocks)
+    {
+        Block.Next = Skip(Block.Next);
+        Block.Target = Skip(Block.Target);
+    }
+}
+
+// Which block can follow which
+
+namespace
+{
+std::vector<unsigned> CountSources(const EdgeList &Edges)
+{
+    std::vector<unsigned> Counts(Edges.size());
+    std::vector<unsigned> Pending{0};
+    Counts[0] = 1;
+    while (!Pending.empty())
+    {
+        const unsigned Block = Pending.back();
+        Pending.pop_back();
+        for (unsigned Target : Edges[Block])
+            if (++Counts[Target] == 1)
+                Pending.push_back(Target);
+    }
+    return Counts;
+}
+
+bool EndsWithGenericPrepare(const Prototype &Proto, const CodeBlock &Block)
+{
+    return !Block.IsEmpty() && Block.Target != CodeBlock::None &&
+           IsGenericForPrepare(Proto.Instructions[Block.End - 1].Op);
+}
+
+void PutBodiesBeforeTails(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, EdgeList &Edges)
+{
+    const auto SourceCounts = CountSources(Edges);
+    for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+    {
+        const unsigned Tail = Blocks[Index].Target;
+        if (!EndsWithGenericPrepare(Proto, Blocks[Index]))
+            continue;
+        if (SourceCounts[Tail] > 1)
+            std::erase(Edges[Index], Tail);
+        else
+            std::erase(Edges[Tail], Blocks[Tail].Target);
+    }
+}
+}
+
+EdgeList FindBlockEdges(const Prototype &Proto, const std::vector<CodeBlock> &Blocks)
+{
+    EdgeList Edges(Blocks.size());
+    for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+    {
+        const auto &Block = Blocks[Index];
+        auto Add = [&](unsigned Target)
+        {
+            if (Target != CodeBlock::None)
+                Edges[Index].push_back(Target);
+        };
+        if (EndsWithGenericPrepare(Proto, Block))
+        {
+            const auto &Tail = Blocks[Block.Target];
+            Add(Tail.Next);
+            Add(Block.Target);
+            Add(Tail.Target);
+            continue;
+        }
+        Add(Block.Target);
+        Add(Block.Next);
+    }
+    PutBodiesBeforeTails(Proto, Blocks, Edges);
+    return Edges;
+}
+}

@@ -23,8 +23,9 @@ ProgramState::ProgramState(const Chunk &Bytecode, const Options &Settings)
                 GlobalNames.insert(Proto.Constants[(Instr.Aux >> 20) & 1023].Text);
         }
 
-    for (const char *Name : {"game", "workspace", "script", "math", "string", "table", "coroutine", "vector", "integer",
-                             "getfenv", "setmetatable", "next", "type", "select", "error", "tonumber"})
+    for (const char *Name :
+         {"game", "workspace", "script", "math", "string", "table", "coroutine", "vector", "integer", "getfenv",
+          "setmetatable", "next", "type", "select", "error", "tonumber", "getmetatable", "rawget"})
         GlobalNames.insert(Name);
 }
 

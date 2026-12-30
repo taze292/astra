@@ -4,6 +4,7 @@
 #include "ExpressionText.hpp"
 #include "FinalCleanup.hpp"
 #include "FunctionWriter.hpp"
+#include "GraphBuilder.hpp"
 #include "LocalLimiter.hpp"
 #include "Placeholders.hpp"
 #include "RegionBuilder.hpp"
@@ -71,11 +72,20 @@ StatementList FunctionDecompiler::BuildStatements()
         {
             Reason = Problem.what();
         }
+        try
+        {
+            return BuildFromGraph(State);
+        }
+        catch (const StructureError &Problem)
+        {
+            Reason += "; " + std::string(Problem.what());
+        }
     }
     if (!State.Settings.AllowFallback)
         throw Error(FunctionName + ": structuring failed (" + Reason + ")");
     State.Program.Output.Diagnostics.push_back(FunctionName + ": state machine (" + Reason + ")");
     ++State.Program.Output.StateMachineFunctions;
+    State.StartAgain();
     return BuildStateMachine(State, Reason);
 }
 

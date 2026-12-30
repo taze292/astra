@@ -2,9 +2,11 @@
 
 #include "ExpressionSimplifier.hpp"
 #include "ExpressionText.hpp"
+#include "LoopStatements.hpp"
 #include "Placeholders.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 namespace Astra
 {
@@ -14,6 +16,11 @@ constexpr unsigned MaxLevel = 150;
 constexpr unsigned MaxExitSteps = 64;
 
 constexpr unsigned MaxCopies = 12;
+
+void AddLoopBody(Statement &Loop, StatementList Body)
+{
+    Loop.Body.insert(Loop.Body.end(), std::make_move_iterator(Body.begin()), std::make_move_iterator(Body.end()));
+}
 }
 
 RegionBuilder::RegionBuilder(FunctionState &Function)
@@ -222,12 +229,6 @@ bool RegionBuilder::IsNextRound(const Region &Current) const
 
 // Loops
 
-std::vector<unsigned> RegionBuilder::OuterVariablesOf(unsigned LoopPc) const
-{
-    auto Found = Function.OuterVariables.find(LoopPc);
-    return Found == Function.OuterVariables.end() ? std::vector<unsigned>() : Found->second;
-}
-
 RegionBuilder::LoopEnd RegionBuilder::FindLoopEnd(Region &Current, const LoopNodes &Loop)
 {
     LoopEnd End;
@@ -318,7 +319,7 @@ void RegionBuilder::BuildWhileLoop(Region &Current)
     Exits.CompletedSymbol = End.CompletedSymbol;
 
     Statement Loop = MakeStatement(StatementKind::While, "true");
-    Loop.OuterVariables = OuterVariablesOf(unsigned(HeadPc));
+    Loop.OuterVariables = Function.OuterVariablesOf(unsigned(HeadPc));
     Loop.Body = BuildRegion(unsigned(HeadPc), End.FinishPc, Exits, Current.Level + 1, Head);
     if (Loop.Body.empty() || !EndsList(Loop.Body.back().Kind))
         Loop.Body.push_back(MakeStatement(StatementKind::Break));
@@ -335,22 +336,13 @@ void RegionBuilder::BuildNumericLoop(Region &Current)
     CheckNumericLoop(Function, Head, TailNode);
     const auto &Tail = Instructions[TailNode];
 
-    unsigned Counter = Program.AddSymbol("Index", Function.Id, {.MustKeep = true, .IsParameter = true});
-    std::string CounterText = SymbolPlaceholder(Counter);
+    Statement Loop = MakeNumericLoop(Function, Prepare, Prepare.NextPc);
     LoopEnd End = FindLoopEnd(Current, {Head, TailNode, true});
     if (End.Node == End.FinishNode)
         End.BreakPc = unsigned(Prepare.JumpTarget());
     AddCompletedSymbol(Current, End);
 
-    auto Read = [&](unsigned Offset)
-    {
-        return Function.ReadText(Prepare.A + Offset, Prepare.Pc);
-    };
-    Statement Loop = MakeStatement(StatementKind::For, CounterText + " = " + Join({Read(2), Read(0), Read(1)}));
-    Loop.Targets = {Counter};
-    Loop.OuterVariables = OuterVariablesOf(Prepare.NextPc);
-    Loop.Body = BuildRegion(Prepare.NextPc, Tail.Pc, ForLoopExits(End, Tail), Current.Level + 1);
-    Loop.Body.insert(Loop.Body.begin(), Function.AssignRegister(Prepare.A + 2, Prepare.NextPc, CounterText, true));
+    AddLoopBody(Loop, BuildRegion(Prepare.NextPc, Tail.Pc, ForLoopExits(End, Tail), Current.Level + 1));
     FinishLoop(Current, std::move(Loop), End, "numeric");
 }
 
@@ -381,40 +373,9 @@ void RegionBuilder::BuildGenericLoop(Region &Current)
     const auto &Tail = Instructions[TailNode];
     LoopEnd End = FindLoopEnd(Current, {Head, TailNode, true});
 
-    Statement Loop = MakeStatement(StatementKind::For);
-    Loop.OuterVariables = OuterVariablesOf(Prepare.NextPc);
-    std::vector<std::string> Variables;
-    StatementList Copies;
-    for (unsigned Index = 0; Index < LoopVariableCount(Tail); ++Index)
-    {
-        unsigned Register = Prepare.A + 3 + Index;
-        unsigned Known = Function.WrittenSymbol(Register, Prepare.NextPc);
-        bool IsUsed = std::find(Loop.Targets.begin(), Loop.Targets.end(), Known) != Loop.Targets.end();
-        if (Program.Symbols[Known].IsDebugName && Function.IsStable(Known) && Known != Function.Registers[Register] &&
-            !IsUsed)
-        {
-            Program.Symbols[Known].IsParameter = true;
-            Program.Symbols[Known].MustKeep = true;
-            Loop.Targets.push_back(Known);
-        }
-        else
-        {
-            Loop.Targets.push_back(
-                Program.AddSymbol(LoopVariableName(Index), Function.Id, {.MustKeep = true, .IsParameter = true}));
-            Copies.push_back(
-                Function.AssignRegister(Register, Prepare.NextPc, SymbolPlaceholder(Loop.Targets.back()), true));
-        }
-        Variables.push_back(SymbolPlaceholder(Loop.Targets.back()));
-    }
+    Statement Loop = MakeGenericLoop(Function, Prepare, Tail, Prepare.NextPc);
     AddCompletedSymbol(Current, End);
-
-    auto Read = [&](unsigned Offset)
-    {
-        return Function.ReadText(Prepare.A + Offset, Prepare.Pc);
-    };
-    Loop.Text = Join(Variables) + " in " + Join({Read(0), Read(1), Read(2)});
-    Loop.Body = BuildRegion(Prepare.NextPc, Tail.Pc, ForLoopExits(End, Tail), Current.Level + 1);
-    Loop.Body.insert(Loop.Body.begin(), Copies.begin(), Copies.end());
+    AddLoopBody(Loop, BuildRegion(Prepare.NextPc, Tail.Pc, ForLoopExits(End, Tail), Current.Level + 1));
     FinishLoop(Current, std::move(Loop), End, "generic");
 }
 

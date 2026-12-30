@@ -88,7 +88,6 @@ private:
     void BuildGenericLoop(Region &Current);
     LoopExits ForLoopExits(const LoopEnd &End, const Instruction &Tail) const;
     bool IsNextRound(const Region &Current) const;
-    std::vector<unsigned> OuterVariablesOf(unsigned LoopPc) const;
     LoopEnd FindLoopEnd(Region &Current, const LoopNodes &Loop);
     bool LeadsTo(unsigned FirstNode, unsigned EndNode, unsigned Target) const;
     void AddCompletedSymbol(Region &Current, LoopEnd &End);

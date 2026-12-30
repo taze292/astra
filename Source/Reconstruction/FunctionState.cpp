@@ -28,6 +28,8 @@ FunctionState::FunctionState(ProgramState &Program, unsigned PrototypeId, std::v
     BoxedRegisters = Captures.BoxedRegisters;
     AddSymbols();
     RecoverVariables(*this, Captures.RepeatedCaptures);
+    if (HasReusedCaptures(*this))
+        UseSafeCaptures();
     if (Settings.UseTypeNames)
         FindTypeNames(*this);
     if (Program.ShouldFindExports())
@@ -162,9 +164,35 @@ bool FunctionState::IsMultiValueSymbol(unsigned SymbolId) const
     return SymbolId == ResultsSymbol || SymbolId == ResultBaseSymbol || SymbolId == ArgumentsSymbol;
 }
 
+std::vector<unsigned> FunctionState::OuterVariablesOf(unsigned LoopPc) const
+{
+    auto Found = OuterVariables.find(LoopPc);
+    return Found == OuterVariables.end() ? std::vector<unsigned>() : Found->second;
+}
+
+// Trying again in another way
+
+void FunctionState::StartAgain()
+{
+    for (unsigned SymbolId : LoopVariables)
+        Program.Symbols[SymbolId].IsParameter = false;
+    LoopVariables.clear();
+    NeedsResults = false;
+    NeedsResultBase = false;
+    NeedsArguments = false;
+    CanReuseClosures = true;
+}
+
 void FunctionState::UseStateMachine()
 {
     UsesStateMachine = true;
+    UseSafeCaptures();
+}
+
+void FunctionState::UseSafeCaptures()
+{
+    UsesSafeCaptures = true;
+    FinishedClosures.clear();
     for (unsigned Register : SharedRegisters)
     {
         BoxedRegisters.insert(Register);

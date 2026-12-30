@@ -27,6 +27,8 @@ const Group Groups[] = {
     {"CanonicalForm", TestCanonicalForm},
     {"BridgeScript", TestBridgeScript},
     {"Regressions", TestRegressions},
+    {"ScrambledCode", TestScrambledCode},
+    {"RandomGraphs", TestRandomGraphs},
 };
 }
 

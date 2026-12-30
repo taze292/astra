@@ -180,4 +180,55 @@ CaptureAnalysis AnalyzeCaptures(const FunctionState &Function)
     }
     return Result;
 }
+
+// Variables that are used again after they were closed
+
+namespace
+{
+bool IsWrittenAfterClose(const FunctionState &Function, unsigned Close, unsigned Register)
+{
+    const auto &Instructions = Function.Proto.Instructions;
+    const unsigned SymbolId = Function.ReadSymbols[Close][Register];
+    if (!Function.Program.Symbols[SymbolId].IsShared)
+        return false;
+
+    std::vector<bool> IsSeen(Instructions.size());
+    std::vector<unsigned> Pending{Close};
+    while (!Pending.empty())
+    {
+        const unsigned Node = Pending.back();
+        Pending.pop_back();
+        Function.Program.Budget.Spend();
+        if (Contains(WrittenRegisters(Instructions[Node], Function.Proto), Register))
+        {
+            if (Function.WriteSymbols[Node][Register] == SymbolId)
+                return true;
+            continue;
+        }
+        for (unsigned Next : Function.Flow.Successors[Node])
+        {
+            if (Next >= Instructions.size() || IsSeen[Next])
+                continue;
+            const bool StartsNewRound = Function.Flow.Dominates(Next, Node);
+            if (StartsNewRound && !Contains(Function.OuterVariablesOf(Function.PcOf(Next)), SymbolId))
+                continue;
+            IsSeen[Next] = true;
+            Pending.push_back(Next);
+        }
+    }
+    return false;
+}
+}
+
+bool HasReusedCaptures(const FunctionState &Function)
+{
+    if (Function.SharedRegisters.empty())
+        return false;
+    for (unsigned Node = 0; Node < Function.Proto.Instructions.size(); ++Node)
+        for (unsigned Register : Function.SharedRegisters)
+            if (Function.Flow.IsReachable(Node) && ClosesRegister(Function.Proto.Instructions[Node], Register) &&
+                IsWrittenAfterClose(Function, Node, Register))
+                return true;
+    return false;
+}
 }

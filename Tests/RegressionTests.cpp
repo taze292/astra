@@ -56,6 +56,18 @@ const Regression Regressions[] = {
      "if n > 50 then return -n end end if n % 2 == 0 then continue end n += 10 end return n end "
      "return f({ 3, 9, 20 }), f({ 80 })",
      ""},
+    {"a loop value that changes first",
+     "local function f(list) local sum = 0 for _, value in list do value = value + 1 sum = sum * 10 + value end "
+     "return sum end return f({ 1, 2, 3 })",
+     ""},
+    {"a loop number that changes first",
+     "local function f(limit) local sum = 0 for i = 1, limit do i = i + 1 sum = sum * 10 + i end return sum end "
+     "return f(3)",
+     ""},
+    {"a loop key that changes first",
+     "local function f(list) local log = '' for key, value in list do key = key .. '!' log ..= key .. value end "
+     "return log end return f({ 'a', 'b' })",
+     ""},
 };
 
 void TestRegression(const Regression &Case, int Optimization, int Debug)

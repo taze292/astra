@@ -15,6 +15,8 @@ void TestDamagedBytecode();
 void TestCanonicalForm();
 void TestBridgeScript();
 void TestRegressions();
+void TestScrambledCode();
+void TestRandomGraphs();
 
 void SetCaseFilter(const char *Text);
 

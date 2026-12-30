@@ -354,7 +354,16 @@ void InstructionTranslator::TranslateClosure(const Instruction &Instr, Statement
     if (!Name.empty() && (Variable.Name.starts_with("Value") || IsSameName))
         Program.SetName(Target, Name, true);
 
+    const std::size_t Start = Out.size();
+    auto Known = Function.FinishedClosures.find(Instr.Pc);
+    if (Function.CanReuseClosures && Known != Function.FinishedClosures.end())
+    {
+        Out.insert(Out.end(), Known->second.Copies.begin(), Known->second.Copies.end());
+        Out.push_back(Function.AssignRegister(Instr.A, Instr.Pc, Known->second.Text));
+        return;
+    }
     std::string Text = Closures.Translate(Instr, Out);
+    Function.FinishedClosures[Instr.Pc] = {{Out.begin() + std::ptrdiff_t(Start), Out.end()}, Text};
     Out.push_back(Function.AssignRegister(Instr.A, Instr.Pc, std::move(Text)));
 }
 

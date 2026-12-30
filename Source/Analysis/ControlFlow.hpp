@@ -2,13 +2,12 @@
 
 #include "AnalysisBudget.hpp"
 #include "Bytecode.hpp"
+#include "GraphTools.hpp"
 
 #include <vector>
 
 namespace Astra
 {
-using EdgeList = std::vector<std::vector<unsigned>>;
-
 class ControlFlow
 {
 public:

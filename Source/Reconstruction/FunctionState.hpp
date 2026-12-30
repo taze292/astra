@@ -27,6 +27,12 @@ struct Upvalue
     bool IsReference = false;
 };
 
+struct FinishedClosure
+{
+    StatementList Copies;
+    std::string Text;
+};
+
 class FunctionState
 {
 public:
@@ -66,6 +72,11 @@ public:
     std::set<unsigned> TableLocals;
 
     bool UsesStateMachine = false;
+    bool UsesSafeCaptures = false;
+
+    std::vector<unsigned> LoopVariables;
+    std::unordered_map<unsigned, FinishedClosure> FinishedClosures;
+    bool CanReuseClosures = false;
 
     bool IsInliningUndone = false;
 
@@ -90,6 +101,10 @@ public:
 
     bool IsMultiValueSymbol(unsigned SymbolId) const;
 
+    std::vector<unsigned> OuterVariablesOf(unsigned LoopPc) const;
+
+    void StartAgain();
+    void UseSafeCaptures();
     void UseStateMachine();
 
 private:

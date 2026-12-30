@@ -160,7 +160,7 @@ Upvalue ClosureTranslator::CaptureItself(NewClosure &Closure, Upvalue Captured)
     if (Closure.SelfSymbol == None)
     {
         unsigned Target = Function.WrittenSymbol(Closure.Instr.A, Closure.Instr.Pc);
-        bool CanUseTarget = !Function.UsesStateMachine && !Program.Symbols[Target].IsBoxed && WriteCounts[Target] == 1;
+        bool CanUseTarget = !Function.UsesSafeCaptures && !Program.Symbols[Target].IsBoxed && WriteCounts[Target] == 1;
         const auto &Name = Program.Bytecode.Prototypes[Closure.PrototypeId].Name;
         Closure.SelfSymbol = CanUseTarget ? Target
                                           : Program.AddSymbol(Name.empty() ? "RecursiveFunction" : Name, Function.Id,
@@ -193,7 +193,7 @@ Upvalue ClosureTranslator::CaptureCopy(const std::string &Source, Upvalue Captur
 
 bool ClosureTranslator::IsNewEachRound(unsigned SymbolId, unsigned Register) const
 {
-    if (WriteCounts.at(SymbolId) != 1 || Function.UsesStateMachine)
+    if (WriteCounts.at(SymbolId) != 1 || Function.UsesSafeCaptures)
         return false;
     auto Writer = LastWriters.find(SymbolId);
     if (Writer == LastWriters.end())
@@ -209,7 +209,7 @@ bool ClosureTranslator::IsNewEachRound(unsigned SymbolId, unsigned Register) con
 
 bool ClosureTranslator::NeverChangesAfter(unsigned Node, unsigned SymbolId, unsigned Register) const
 {
-    if (Function.UsesStateMachine)
+    if (Function.UsesSafeCaptures)
         return false;
     const unsigned Creation = Node;
     std::vector<bool> IsSeen(Proto.Instructions.size());

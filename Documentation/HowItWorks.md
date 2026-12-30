@@ -31,7 +31,7 @@ The names of the variables, the `if`, and the line breaks are gone. Astra has to
 | Step | Folder | What happens |
 | --- | --- | --- |
 | 1 | `Bytecode` | Reads the bytes of the file, turns them into lists of instructions and constants, and refuses everything that Luau's compiler could not have written (the files ending in `Checks.cpp`). |
-| 2 | `Analysis` | Finds out which instruction can run after which other one (the *control flow*). |
+| 2 | `Analysis` | Puts shuffled instructions back in a normal order, and finds out which one can run after which other one (the *control flow*). |
 | 3 | `Reconstruction` | Turns registers into variables, instructions into statements, and jumps into `if`, `while`, and `for`. |
 | 4 | `Cleanup` | Makes the statements look like a person wrote them. For example, `local A = 2; return A` becomes `return 2`. |
 | 5 | `Output` | Chooses the names of the variables and writes the source with comments and indentation. |
@@ -51,6 +51,16 @@ The other folders support these steps:
 
 `Third Party/Mimalloc` is not part of Astra. It is the memory manager by Microsoft that makes the fast way fast.
 
+## How jumps become loops
+
+Luau has no `goto`, so every jump must become an `if`, a loop, a `break`, or a `continue`. Astra tries this in order:
+
+1. **`Analysis/CodeLayout.cpp`** looks for functions with an order that the Luau compiler never writes, for example because an obfuscator moved the instructions. It removes branches that can never run and sorts the rest. Normal functions are not touched.
+2. **`Reconstruction/RegionBuilder.cpp`** reads the instructions from top to bottom. This works for everything that the compiler writes, and gives the nicest source.
+3. **`Reconstruction/GraphBuilder.cpp`** only runs when step 2 gives up. It ignores the order of the instructions and only looks at which block can run after which. Where a jump does not fit, it adds a variable such as `ShouldSkip` or `ShouldContinue`. A loop that can be entered in several places gets a variable called `NextStep`.
+
+If all of them give up, the result is an error, or a state machine with the `AllowFallback` option.
+
 ## Words that are used a lot
 
 - **Prototype** (`Proto` in variable names): one function, as it is stored in the bytecode. Every script has at least one, its main function.
@@ -67,6 +77,7 @@ The other folders support these steps:
 | fix a wrong operator, or missing or useless parentheses | `Luau Text/ExpressionText.cpp`, `Luau Text/ExpressionSimplifier.cpp` |
 | fix one kind of instruction | `Reconstruction/InstructionTranslator.cpp` |
 | fix an `if` or a loop with the wrong shape | `Reconstruction/RegionBuilder.cpp`, `Reconstruction/ConditionBuilder.cpp` |
+| fix a function with unusual jumps | `Analysis/CodeLayout.cpp`, `Reconstruction/GraphBuilder.cpp` |
 | fix an `and`, an `or`, or an `if` expression | `Reconstruction/ValueBuilder.cpp`, `Reconstruction/DecisionGraph.cpp` |
 | fix the items of a table | `Cleanup/TableFolder.cpp` |
 | fix a variable that is declared in the wrong place | `Cleanup/VariableScopes.cpp`, `Output/Declarations.cpp` |

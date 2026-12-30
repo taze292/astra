@@ -22,4 +22,6 @@ struct CaptureAnalysis
 };
 
 CaptureAnalysis AnalyzeCaptures(const FunctionState &Function);
+
+bool HasReusedCaptures(const FunctionState &Function);
 }

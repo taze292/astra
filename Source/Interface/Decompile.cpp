@@ -1,4 +1,5 @@
 #include "Bytecode.hpp"
+#include "CodeLayout.hpp"
 #include "FunctionDecompiler.hpp"
 #include "LoopJumps.hpp"
 #include "OutputWriter.hpp"
@@ -33,6 +34,7 @@ Result Decompile(std::string_view Bytecode, const Options &Settings)
 
     const auto Start = Clock::now();
     Chunk Parsed = ReadBytecode(Bytecode, Settings);
+    RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork);
     RestoreLoopJumps(Parsed);
     const auto Decoded = Clock::now();
 
