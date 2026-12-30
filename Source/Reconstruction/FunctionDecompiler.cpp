@@ -102,6 +102,15 @@ void FunctionDecompiler::CleanUp(StatementList &Statements)
     for (unsigned Pass = 0; Pass < State.Settings.OptimizationPasses; ++Pass)
         if (!CleanUpStatements(State, Statements))
             break;
+    const bool RemovesDeadCode = State.Settings.SimplifyControlFlow && State.Settings.OptimizationPasses > 0 &&
+                                 !State.Settings.PreserveRegisters && !State.UsesStateMachine;
+    if (RemovesDeadCode)
+    {
+        if (State.Proto.IsSimplified)
+            ReturnValuesDirectly(State, Statements);
+        if (RemoveDeadVariables(State, Statements))
+            CleanUpStatements(State, Statements);
+    }
     if (State.Settings.PreserveRegisters)
         GroupAssignments(State, Statements);
     else

@@ -1,8 +1,10 @@
 #include "UnusedCode.hpp"
 
+#include "ExpressionText.hpp"
 #include "Placeholders.hpp"
 
 #include <algorithm>
+#include <map>
 #include <queue>
 #include <unordered_map>
 
@@ -65,6 +67,103 @@ private:
     }
 };
 
+// Finding variables that nothing reads
+
+class DeadVariableFinder
+{
+public:
+    explicit DeadVariableFinder(FunctionState &Function) : Symbols(Function.Program.Symbols) {}
+
+    std::set<const Statement *> Find(const StatementList &Statements)
+    {
+        ForEachStatement(Statements, [&](const Statement &Current) { AddStatement(Current); });
+        for (const auto &[SymbolId, Writes] : Assignments)
+            if (!IsKept.contains(SymbolId))
+                Numbers.insert(SymbolId);
+        for (bool HasChanged = true; HasChanged;)
+            HasChanged = std::erase_if(Numbers, [&](unsigned SymbolId) { return !HasOnlyNumbers(SymbolId); }) != 0;
+
+        std::set<const Statement *> Dead;
+        for (const auto &[SymbolId, Writes] : Assignments)
+            if (IsDead(SymbolId, Writes))
+                Dead.insert(Writes.begin(), Writes.end());
+        return Dead;
+    }
+
+private:
+    const std::vector<Symbol> &Symbols;
+    std::map<unsigned, std::vector<const Statement *>> Assignments;
+    std::unordered_map<unsigned, unsigned> ReadCounts;
+    std::set<unsigned> IsKept;
+    std::set<unsigned> Numbers;
+
+    void AddStatement(const Statement &Current)
+    {
+        IsKept.insert(Current.OuterVariables.begin(), Current.OuterVariables.end());
+        const bool IsSimple = Current.Kind == StatementKind::Assign && Current.Targets.size() == 1 &&
+                              Current.Body.empty() && Current.Fields.empty() && !Current.HasAllValues;
+        for (unsigned SymbolId : FindSymbols(Current.Text))
+            if (!IsSimple || SymbolId != Current.Targets[0])
+                ++ReadCounts[SymbolId];
+        if (!IsSimple)
+        {
+            IsKept.insert(Current.Targets.begin(), Current.Targets.end());
+            return;
+        }
+        const auto &Variable = Symbols[Current.Targets[0]];
+        if (Variable.IsBoxed || Variable.IsShared || Variable.IsCaptured)
+            IsKept.insert(Current.Targets[0]);
+        Assignments[Current.Targets[0]].push_back(&Current);
+    }
+
+    bool HasOnlyNumbers(unsigned SymbolId) const
+    {
+        return !Symbols[SymbolId].IsParameter &&
+               std::ranges::all_of(Assignments.at(SymbolId),
+                                   [&](const Statement *Write) { return IsNumber(Write->Text); });
+    }
+
+    bool IsNumber(const std::string &Text) const
+    {
+        bool HasDigit = false;
+        for (std::size_t Position = 0; Position < Text.size(); ++Position)
+        {
+            const char Character = Text[Position];
+            if (Character == SymbolStart)
+            {
+                const std::size_t End = Text.find(SymbolEnd, Position);
+                const auto SymbolId = AsSymbol(Text.substr(Position, End - Position + 1));
+                if (!SymbolId || !Numbers.contains(*SymbolId))
+                    return false;
+                Position = End;
+                HasDigit = true;
+                continue;
+            }
+            const bool IsDigit = Character >= '0' && Character <= '9';
+            HasDigit |= IsDigit;
+            if (!IsDigit && std::string_view(" .+-*/%()").find(Character) == std::string_view::npos)
+                return false;
+        }
+        return HasDigit && Text.find("..") == std::string::npos;
+    }
+
+    bool IsDead(unsigned SymbolId, const std::vector<const Statement *> &Writes) const
+    {
+        if (IsKept.contains(SymbolId) || ReadCounts.contains(SymbolId))
+            return false;
+        const std::string &First = Writes.front()->Text;
+        const bool IsNamedConstant =
+            Symbols[SymbolId].IsDebugName && Writes.size() == 1 && IsLiteral(First) && First != "nil" && First != "{}";
+        return !IsNamedConstant &&
+               std::ranges::all_of(Writes, [&](const Statement *Write) { return HasNoEffect(Write->Text); });
+    }
+
+    bool HasNoEffect(const std::string &Text) const
+    {
+        return IsLiteral(Text) || AsSymbol(Text) || IsNumber(Text);
+    }
+};
+
 void RemoveStatements(StatementList &List, const std::set<const Statement *> &Removed)
 {
     for (auto &Current : List)
@@ -76,7 +175,44 @@ void RemoveStatements(StatementList &List, const std::set<const Statement *> &Re
 }
 }
 
-// The three cleanups
+// The cleanups
+
+bool RemoveDeadVariables(FunctionState &Function, StatementList &Statements)
+{
+    bool HasChanged = false;
+    while (true)
+    {
+        const auto Dead = DeadVariableFinder(Function).Find(Statements);
+        if (Dead.empty())
+            return HasChanged;
+        RemoveStatements(Statements, Dead);
+        HasChanged = true;
+    }
+}
+
+void ReturnValuesDirectly(FunctionState &Function, StatementList &Statements)
+{
+    for (std::size_t Index = 0; Index < Statements.size(); ++Index)
+    {
+        auto &Current = Statements[Index];
+        ReturnValuesDirectly(Function, Current.Body);
+        ReturnValuesDirectly(Function, Current.ElseBody);
+        if (Current.Kind != StatementKind::Return || Index == 0)
+            continue;
+        const auto Variable = AsSymbol(Current.Text);
+        const auto &Value = Statements[Index - 1];
+        if (!Variable || !Function.IsStable(*Variable) || Value.Kind != StatementKind::Assign ||
+            Value.Targets != std::vector{*Variable} || !Value.Body.empty() || !Value.Fields.empty() ||
+            Function.Program.Symbols[*Variable].IsCaptured || Value.IsCall || Value.HasAllValues)
+            continue;
+        const std::string Text = RemoveOuterParentheses(Value.Text);
+        if (Text == "..." || (Text == Value.Text && Text.ends_with(')')))
+            continue;
+        Current.Text = Value.Text;
+        Statements.erase(Statements.begin() + std::ptrdiff_t(Index) - 1);
+        --Index;
+    }
+}
 
 void RemoveUnreachableCode(StatementList &Statements)
 {

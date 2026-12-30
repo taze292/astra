@@ -1,5 +1,6 @@
 #include "Bytecode.hpp"
 #include "CodeLayout.hpp"
+#include "ControlFlowSimplifier.hpp"
 #include "FunctionDecompiler.hpp"
 #include "LoopJumps.hpp"
 #include "OutputWriter.hpp"
@@ -26,15 +27,13 @@ std::string HeaderText(unsigned BytecodeVersion, double Seconds)
     return "-- Decompiled with Astra | Bytecode Version: " + std::to_string(BytecodeVersion) +
            "\n-- Time taken: " + std::string(Time, End) + "s\n\n";
 }
-}
 
-Result Decompile(std::string_view Bytecode, const Options &Settings)
+Result DecompileOnce(std::string_view Bytecode, const Options &Settings, bool Simplify, bool &IsSimplified)
 {
-    ValidateOptions(Settings);
-
     const auto Start = Clock::now();
     Chunk Parsed = ReadBytecode(Bytecode, Settings);
     RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork);
+    IsSimplified = Simplify && SimplifyControlFlow(Parsed, Settings.MaxAnalysisWork);
     RestoreLoopJumps(Parsed);
     const auto Decoded = Clock::now();
 
@@ -64,5 +63,23 @@ Result Decompile(std::string_view Bytecode, const Options &Settings)
     for (const auto &Proto : Parsed.Prototypes)
         Output.Stats.InstructionCount += Proto.Instructions.size();
     return std::move(Output);
+}
+}
+
+Result Decompile(std::string_view Bytecode, const Options &Settings)
+{
+    ValidateOptions(Settings);
+
+    bool IsSimplified = false;
+    try
+    {
+        return DecompileOnce(Bytecode, Settings, Settings.SimplifyControlFlow, IsSimplified);
+    }
+    catch (const Error &)
+    {
+        if (!IsSimplified)
+            throw;
+    }
+    return DecompileOnce(Bytecode, Settings, false, IsSimplified);
 }
 }

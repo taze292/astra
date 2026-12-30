@@ -56,10 +56,11 @@ Boolean flags accept `true` or `false`; `--no-key` disables an option. Enum valu
 | `encoding` | `Encoding` | `Auto` | `auto`, `plain`, `roblox`; validate the whole instruction stream |
 | `method-syntax` | `MethodSyntax` | true | Recover `function Table:Method(...)` with implicit lowercase `self` |
 | `native-captures` | `NativeCaptures` | true | Use native reference locals when lifetime analysis proves safe; false retains boxes |
+| `simplify-control-flow` | `SimplifyControlFlow` | true | Remove dead code and turn flattened control flow back into normal `if`s and loops; see [below](#dead-code-and-flattened-control-flow) |
 | `optimization-passes` | `OptimizationPasses` | 5 | Maximum 0–8 simplification passes; stop earlier on convergence; 0 retains noisier lowering |
 | `state-machine` | `ForceStateMachine` | false | Force explicit program-counter control flow for diagnostics; requires AllowFallback=true |
 | `fallback` | `AllowFallback` | false | Opt in to state-machine output when structuring cannot safely finish |
-| `parity` | (preset) | false | Byte-parity output: `metadata=false`, `compact-arrays=false`, debug naming with preserved casing, no fallback, and `preserve-registers=true`. Later options still apply; `false` only clears `preserve-registers` |
+| `parity` | (preset) | false | Byte-parity output: `metadata=false`, `compact-arrays=false`, debug naming with preserved casing, no fallback, `simplify-control-flow=false`, and `preserve-registers=true`. Later options still apply; `false` only clears `preserve-registers` |
 | `preserve-registers` | `PreserveRegisters` | false | Keep values the compiler held in locals as locals, rebuild `local a, b = ...` groups and `x, y = y, x` assignments from debug ranges, and keep `function name()` for global closures |
 | `legacy-class-opcodes` | `LegacyClassOpcodes` | false | Read opcode 89 as `NEWCLASS` (version-100 bytecode from Luau 0.732–0.734) instead of `FASTPCALL` |
 | `strict-checks` | `StrictChecks` | true | Refuse bytecode that Luau's compiler could not have written, which finds most damaged files. Turn it off for bytecode made by hand or by another program |
@@ -102,6 +103,28 @@ Colon methods keep Luau's required lowercase `self`. Set `MethodSyntax=false` to
 `UseTabs` selects tabs; otherwise `IndentWidth` controls spaces. `GroupSpacing` and `BlankLinesBetweenGroups` control blank lines. A group is, for example, a new object with its fields, or a value with the check that uses it. Blocks and functions stand on their own.
 
 Luau allows 200 local variables per function. If a function needs more than fit, Astra puts the rest into one table called `Locals`. `SpaceInsideTableBraces` controls inline table padding. Strings and comments are unchanged.
+
+## Dead code and flattened control flow
+
+`SimplifyControlFlow=true` removes branches that can never run and values that nothing uses. It also untangles *flattened* loops, where an obfuscator split a function into numbered steps:
+
+```luau
+-- SimplifyControlFlow = false        -- SimplifyControlFlow = true
+local State = 1                       print("start")
+while State ~= 0 do                   print("end")
+    if State == 2 then
+        print("end")
+        State = 0
+    elseif State == 1 then
+        print("start")
+        State = 2
+    end
+end
+```
+
+It never changes what a script does. Calls, reads of tables and globals, and operators on unknown values stay, because they can run other code or fail. A loop stays as it is unless Astra knows every next step, and so does one with named steps such as `"Idle"`.
+
+Use `false` (`--no-simplify-control-flow`) to see the control flow that is in the bytecode.
 
 ## Comment rules
 

@@ -110,6 +110,7 @@ void SetParity(Options &Settings, std::string_view Text)
         return;
     SetMetadata(Settings, "false");
     Settings.CompactArrays = false;
+    Settings.SimplifyControlFlow = false;
     Settings.Naming = VariableNaming::Debug;
     Settings.Casing = VariableCase::Preserve;
     Settings.AllowFallback = false;
@@ -187,6 +188,7 @@ const OptionEntry OptionTable[] = {
     {"NativeCaptures", "native-captures", Boolean(&Options::NativeCaptures)},
     {"MethodSyntax", "method-syntax", Boolean(&Options::MethodSyntax)},
     {"VectorConstructor", "vector-constructor", Text(&Options::VectorConstructor)},
+    {"SimplifyControlFlow", "simplify-control-flow", Boolean(&Options::SimplifyControlFlow)},
     {"OptimizationPasses", "optimization-passes", Integer(&Options::OptimizationPasses)},
     {"AllowFallback", "fallback", Boolean(&Options::AllowFallback)},
     {"ForceStateMachine", "state-machine", Boolean(&Options::ForceStateMachine)},

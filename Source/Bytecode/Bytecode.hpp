@@ -105,6 +105,8 @@ struct Prototype
 
     RegisterSet ChangedUpvalues;
 
+    bool IsSimplified = false;
+
     int InstructionAt(unsigned Pc) const
     {
         return Pc < PcToInstruction.size() ? PcToInstruction[Pc] : -1;

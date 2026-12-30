@@ -36,13 +36,14 @@ constexpr unsigned GraphsPerKind = 150;
 
 // Running the original and the result
 
-void CheckResult(const std::string &Bytecode, const std::string &Expected, unsigned Passes)
+void CheckResult(const std::string &Bytecode, const std::string &Expected, unsigned Passes, bool Simplifies)
 {
     Options Settings;
     Settings.IncludeHeader = false;
     Settings.IncludeFunctionLocators = false;
     Settings.OptimizationPasses = Passes;
     Settings.StrictChecks = false;
+    Settings.SimplifyControlFlow = Simplifies;
     std::string Source;
     try
     {
@@ -60,10 +61,11 @@ void CheckResult(const std::string &Bytecode, const std::string &Expected, unsig
     }
 }
 
-void TestBoth(const std::string &Name, const std::string &Bytecode, const std::string &Expected)
+void TestModes(const std::string &Name, const std::string &Bytecode, const std::string &Expected)
 {
     for (unsigned Passes : {0u, 5u})
-        RunTest(Name + (Passes ? "" : " (no cleanup)"), [&]() { CheckResult(Bytecode, Expected, Passes); });
+        RunTest(Name + (Passes ? "" : " (no cleanup)"), [&]() { CheckResult(Bytecode, Expected, Passes, true); });
+    RunTest(Name + " (not simplified)", [&]() { CheckResult(Bytecode, Expected, 5, false); });
 }
 
 // The tests
@@ -84,7 +86,7 @@ void TestScrambled(const SourceCase &Case, unsigned Index)
                         const std::string Bytecode =
                             ScrambleBytecode(Original, Index * 3 + unsigned(Optimization), Current.Settings);
                         Check(RunBytecode(Bytecode) == Expected, "The scrambled code itself is wrong");
-                        TestBoth(Name, Bytecode, Expected);
+                        TestModes(Name, Bytecode, Expected);
                     });
         }
     }
@@ -124,7 +126,7 @@ void TestRandomGraphs()
                          {
                              const auto &Kind = RandomGraphs[Index / GraphsPerKind];
                              const BytecodeCase Case = MakeRandomGraph(Kind, std::uint32_t(Index));
-                             TestBoth(Case.Name, Case.Bytecode, RunBytecode(Case.Bytecode));
+                             TestModes(Case.Name, Case.Bytecode, RunBytecode(Case.Bytecode));
                          });
 }
 }

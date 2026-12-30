@@ -9,6 +9,7 @@ Environment.AstraOptionTest = Report
 local Variants = {
     { NativeCaptures = false },
     { MethodSyntax = false },
+    { SimplifyControlFlow = false },
     { OptimizationPasses = 0 },
     { ForceStateMachine = true, AllowFallback = true },
     { Casing = "snake", Naming = "generic", LocalPrefix = "item", ArgumentPrefix = "arg" },
