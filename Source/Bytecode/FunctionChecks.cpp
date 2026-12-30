@@ -273,15 +273,21 @@ private:
     void CheckChildren() const
     {
         int Newest = -1;
-        std::vector<bool> IsKnown(Proto.Children.size());
+        std::vector<bool> IsKnown(Parsed.Prototypes.size());
         for (const Instruction &Instr : Instructions)
         {
-            if (Instr.Op != Opcode::NewClosure || IsKnown[unsigned(Instr.D)])
+            if (Instr.Op != Opcode::NewClosure && Instr.Op != Opcode::DuplicateClosure)
                 continue;
-            if (Instr.D < Newest)
-                Fail(Instr, "the inner functions are not in order");
-            Newest = Instr.D;
-            IsKnown[unsigned(Instr.D)] = true;
+
+            // A function that was inlined twice can use DUPCLOSURE the first time and NEWCLOSURE the second time
+            const unsigned Child = ChildOf(Instr);
+            if (Instr.Op == Opcode::NewClosure && !IsKnown[Child])
+            {
+                if (Instr.D < Newest)
+                    Fail(Instr, "the inner functions are not in order");
+                Newest = Instr.D;
+            }
+            IsKnown[Child] = true;
         }
 
         std::vector<unsigned> Used;

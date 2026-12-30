@@ -173,6 +173,28 @@ void TestLineGroups()
     }
 }
 
+void TestInlinedClosures()
+{
+    const std::string Bytecode = CompileLuau(R"(
+local function wrap(run)
+    return function()
+        return run()
+    end
+end
+local first = wrap(function()
+    return 1
+end)
+local value = ...
+value += 1
+local second = function()
+    value += 1
+end
+return first, second, wrap(value)
+)",
+                                             2, 1);
+    Check(IsAccepted(Bytecode), "Refuses a function that was inlined with DUPCLOSURE and with NEWCLOSURE");
+}
+
 // Damage in every place
 
 void TestEveryPlace(int Optimization, int Debug, bool IsEncoded)
@@ -238,6 +260,7 @@ void TestDamagedBytecode()
         for (std::uint32_t Noise : {~0u, 0x5a5a5a5au})
             RunTest("Ignored bits", [&]() { TestIgnoredBits(Optimization, Noise); });
     RunTest("Line groups", TestLineGroups);
+    RunTest("Inlined closures", TestInlinedClosures);
     for (int Optimization : {0, 1, 2})
         for (int Debug : {0, 2})
             for (bool IsEncoded : {false, true})
