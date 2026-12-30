@@ -47,6 +47,19 @@ bool HasNoSideEffect(Opcode Op)
     }
 }
 
+// Rounds of a loop
+
+bool CanStartRound(const FunctionState &Function, unsigned From, unsigned To)
+{
+    return To <= From || Function.Proto.Instructions[To].Op == Opcode::GenericForLoop;
+}
+
+unsigned BodyStart(const FunctionState &Function, unsigned Header)
+{
+    const auto &Instr = Function.Proto.Instructions[Header];
+    return Instr.Op == Opcode::GenericForLoop ? Function.NodeAt(unsigned(Instr.JumpTarget())) : Header;
+}
+
 // Checking one register
 
 class RegisterCheck
@@ -86,7 +99,7 @@ private:
     {
         std::vector<bool> IsSeen(Instructions.size());
         std::vector<unsigned> Pending = Function.Flow.Successors[Start];
-        std::vector<Edge> BackwardJumps;
+        std::vector<Edge> Jumps;
         bool IsCapturedAgain = false;
         bool IsWritten = false;
         while (!Pending.empty())
@@ -106,19 +119,19 @@ private:
             for (unsigned Next : Function.Flow.Successors[Node])
             {
                 Pending.push_back(Next);
-                if (Next <= Node)
-                    BackwardJumps.push_back({Node, Next});
+                if (Next < Instructions.size() && CanStartRound(Function, Node, Next))
+                    Jumps.push_back({Node, Next});
             }
         }
         if (!IsCapturedAgain || !IsWritten)
             return true;
 
-        Function.Program.Budget.Spend(BackwardJumps.size());
+        Function.Program.Budget.Spend(Jumps.size());
         std::set<unsigned> LoopStarts;
-        for (const auto &Jump : BackwardJumps)
+        for (const auto &Jump : Jumps)
             if (IsSeen[Jump.To] && Function.Flow.Dominates(Jump.To, Jump.From) &&
                 Function.Flow.Dominates(Jump.To, Start))
-                LoopStarts.insert(Jump.To);
+                LoopStarts.insert(BodyStart(Function, Jump.To));
         RepeatedCaptures.push_back({Start, Register, {LoopStarts.begin(), LoopStarts.end()}});
         return !LoopStarts.empty();
     }
@@ -210,7 +223,8 @@ bool IsWrittenAfterClose(const FunctionState &Function, unsigned Close, unsigned
             if (Next >= Instructions.size() || IsSeen[Next])
                 continue;
             const bool StartsNewRound = Function.Flow.Dominates(Next, Node);
-            if (StartsNewRound && !Contains(Function.OuterVariablesOf(Function.PcOf(Next)), SymbolId))
+            if (StartsNewRound &&
+                !Contains(Function.OuterVariablesOf(Function.PcOf(BodyStart(Function, Next))), SymbolId))
                 continue;
             IsSeen[Next] = true;
             Pending.push_back(Next);

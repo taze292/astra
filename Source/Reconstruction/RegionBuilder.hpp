@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CodeCopies.hpp"
 #include "ConditionBuilder.hpp"
 #include "FunctionState.hpp"
 #include "InstructionTranslator.hpp"
@@ -68,6 +69,8 @@ private:
     ConditionBuilder Conditions;
     LoopRanges Loops;
     std::vector<unsigned> VisitCounts;
+    CodeCopies Copies;
+    unsigned CopiedNodes = 0;
 
     StatementList BuildRegion(unsigned StartPc, unsigned EndPc, const LoopExits &Exits, unsigned Level,
                               unsigned LoopStart = None);

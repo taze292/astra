@@ -72,6 +72,7 @@ public:
         NumberValues();
         FollowValues();
         MergeSharedValues();
+        MergeUpdatedValues();
         if (Function.Settings.PreserveRegisters)
             MergeDebugLocals();
         ChooseSymbols();
@@ -115,7 +116,7 @@ private:
             {
                 unsigned Value = Groups.Add();
                 Definitions.push_back({Register, Value});
-                if (Function.BoxedRegisters.contains(Register))
+                if (Register < Proto.ParameterCount || Function.BoxedRegisters.contains(Register))
                     Groups.Merge(Value, InitialValues[Register]);
             }
         }
@@ -213,6 +214,51 @@ private:
                 if (Written.Register == Register)
                     Groups.Merge(Value, Written.Value);
             Pending.insert(Pending.end(), Flow.Successors[Node].begin(), Flow.Successors[Node].end());
+        }
+    }
+
+    // Variables that are updated from their own value
+
+    static bool IsArithmetic(Opcode Op)
+    {
+        return (Op >= Opcode::Add && Op <= Opcode::PowerConstant) || Op == Opcode::FloorDivide ||
+               Op == Opcode::FloorDivideConstant;
+    }
+
+    void MergeUpdatedValues()
+    {
+        struct Update
+        {
+            unsigned OldValue;
+            unsigned NewValue;
+        };
+
+        std::vector<Update> Updates;
+        std::vector<unsigned> OtherReads(Groups.Size());
+        for (unsigned Node = 0; Node < Count; ++Node)
+        {
+            if (!Flow.IsReachable(Node))
+                continue;
+            const auto &Instr = Proto.Instructions[Node];
+            const bool CanUpdate = IsArithmetic(Instr.Op) && !Function.IsSharedOrBoxed(Instr.A);
+            bool IsUpdate = false;
+            for (unsigned Register : ReadRegisters(Instr, Proto))
+                if (CanUpdate && Register == Instr.A)
+                    IsUpdate = true;
+                else if (Register < Proto.StackSize)
+                    ++OtherReads[Groups.Find(ValuesBefore[Node][Register])];
+            if (IsUpdate)
+                Updates.push_back({ValuesBefore[Node][Instr.A], ValuesAfter[Node][Instr.A]});
+        }
+
+        for (const auto &[OldValue, NewValue] : Updates)
+        {
+            const unsigned Old = Groups.Find(OldValue);
+            const unsigned New = Groups.Find(NewValue);
+            if (Old == New || OtherReads[Old] == 0)
+                continue;
+            Groups.Merge(Old, New);
+            OtherReads[Groups.Find(Old)] = OtherReads[Old] + OtherReads[New];
         }
     }
 

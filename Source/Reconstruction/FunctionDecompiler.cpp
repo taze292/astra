@@ -6,6 +6,7 @@
 #include "FunctionWriter.hpp"
 #include "GraphBuilder.hpp"
 #include "LocalLimiter.hpp"
+#include "LoopVariables.hpp"
 #include "Placeholders.hpp"
 #include "RegionBuilder.hpp"
 #include "StateMachineBuilder.hpp"
@@ -99,6 +100,8 @@ void FunctionDecompiler::CleanUp(StatementList &Statements)
 {
     if (!State.NeedsResultBase)
         RemoveResultBase(Statements, SymbolPlaceholder(State.ResultBaseSymbol) + " = ");
+    if (!State.UsesStateMachine)
+        ReuseLoopVariables(State, Statements);
     for (unsigned Pass = 0; Pass < State.Settings.OptimizationPasses; ++Pass)
         if (!CleanUpStatements(State, Statements))
             break;
