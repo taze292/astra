@@ -75,6 +75,7 @@ private:
     std::unordered_map<unsigned, const std::string *> Texts;
     std::unordered_map<unsigned, std::string> Paths;
     std::unordered_map<unsigned, std::string> Members;
+    std::unordered_map<unsigned, std::string> CopiedMembers;
     std::unordered_map<unsigned, unsigned> Objects;
     std::unordered_map<unsigned, Counter> Counters;
     std::unordered_map<unsigned, std::string> Tags;
@@ -143,7 +144,7 @@ private:
                 Texts.erase(Written(Instr));
             break;
         case Opcode::Move:
-            Evidence.AddCopy(Written(Instr), Read(Instr.B, Instr));
+            VisitCopy(Instr);
             break;
         case Opcode::GetImport:
             VisitImport(Instr);
@@ -221,6 +222,18 @@ private:
         default:
             break;
         }
+    }
+
+    void VisitCopy(const Instruction &Instr)
+    {
+        const unsigned Source = Read(Instr.B, Instr);
+        const unsigned Target = Written(Instr);
+        Evidence.AddCopy(Target, Source);
+        const std::string Member = Members.contains(Source) ? Lookup(Members, Source) : Lookup(CopiedMembers, Source);
+        if (Member.empty())
+            CopiedMembers.erase(Target);
+        else
+            (Instr.IsRestoredArgument ? Members : CopiedMembers)[Target] = Member;
     }
 
     void VisitImport(const Instruction &Instr)

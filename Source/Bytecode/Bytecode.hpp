@@ -74,6 +74,7 @@ struct Instruction
     std::uint32_t Aux = 0;
     std::vector<Capture> Captures;
     bool HasOneResult = false;
+    bool IsRestoredArgument = false;
 
     int JumpTarget() const;
     PrivateMember AccessedMember() const;

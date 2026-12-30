@@ -496,7 +496,10 @@ private:
             const auto &Added = Call.Arguments[Index];
             const unsigned Register = Base + 1 + Index;
             if (Added.Source == Argument::Kind::Register)
+            {
                 Add(MakeInstruction(Opcode::Move, Register, Added.Register));
+                Change.Code.back().Instr.IsRestoredArgument = true;
+            }
             else
                 Add(LoadValue(Proto, Register, Added.Value));
         }
