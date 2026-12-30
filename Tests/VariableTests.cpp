@@ -30,6 +30,38 @@ const ReassignedCase ReassignedCases[] = {
     {"a value that a loop changes",
      "local function f(a) local x = a * 2 for i = 1, a do x = x * i + 1 end print(x) return x end return f(1), f(4)",
      "= Value1 * Index + 1"},
+    {"a value that calls change",
+     "local function f(g, a) local x = g(a) print(x) x = g(x) print(x) x = g(x, 1) print(x) return x end "
+     "return f(function(v) return v * 2 end, 3)",
+     "(Value1, 1)"},
+    {"a value that is replaced by one of its fields",
+     "local function f(t) local n = t.next print(n.v) n = n.next print(n.v) n = n.next return n.v end "
+     "return f({ next = { v = 1, next = { v = 2, next = { v = 3 } } } })",
+     "Next = Next.next"},
+    {"text that grows",
+     "local function f(g, a) local s = g(a) print(s, s) s = s .. a .. '!' print(s, s) s = '<' .. s return s end "
+     "return f(tostring, 5)",
+     "Value1 ..= "},
+    {"a value that is only read to change it",
+     "local function f(g, a) local x = g(a) x = x + 1 print(x, x) return x end return f(tonumber, 5)", "Value1 += 1"},
+};
+
+const ReassignedCase SeparateCases[] = {
+    {"a value made from another one",
+     "local function f(g, a) local x = g(a) print(x, x) local y = g(x) print(y, y) return y end return f(tostring, 1)",
+     "(Value1)\n    print(Value2, Value2)"},
+    {"a call after a value that is no longer used",
+     "local function f(g, a) local x = g(a) print(x, x) local y = g(a + 1) print(y, y) return y end "
+     "return f(tostring, 1)",
+     "local Value2 = "},
+    {"fields that are changed in place",
+     "local function f(t, u) t.x += 1 t[u] *= 2 t.y ..= 'a' return t.x, t[u], t.y end "
+     "return f({ x = 1, y = 'b', z = 3 }, 'z')",
+     "Argument1.x += 1"},
+    {"parts of one expression",
+     "local function f(t, g) print(g(t.a.b.c) + 1, (g(2) + 1) * 3) return t.a.b.c end "
+     "return f({ a = { b = { c = 4 } } }, tonumber)",
+     "(2) + 1) * 3"},
 };
 
 Options MakeSettings(bool UseNativeCaptures)
@@ -136,6 +168,12 @@ void TestReassigned(const ReassignedCase &Case, int Optimization)
     Check(!Contains(Output, "Value2"), "One variable was split:\n" + Output);
 }
 
+void TestSeparate(const ReassignedCase &Case, int Optimization)
+{
+    const std::string Output = DecompileAndCompare(CompileLuau(Case.Source, Optimization, 0), MakeSettings(true));
+    Check(Contains(Output, Case.Expected), "Should contain " + Case.Expected + ":\n" + Output);
+}
+
 // Limits
 
 void TestManyKeptVariables()
@@ -172,6 +210,8 @@ void TestVariables()
                         [&]() { TestSeparatePaths(Shape, Length, Optimization); });
         for (const auto &Case : ReassignedCases)
             RunTest(Case.Name, [&]() { TestReassigned(Case, Optimization); });
+        for (const auto &Case : SeparateCases)
+            RunTest(Case.Name, [&]() { TestSeparate(Case, Optimization); });
     }
     RunTest("Many variables that functions keep", TestManyKeptVariables);
     RunTest("The same call many times", TestRepeatedCalls);

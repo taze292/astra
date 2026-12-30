@@ -104,6 +104,11 @@ private:
     RegisterTable ValuesAfter;
     std::map<unsigned, unsigned> SharedValues;
     std::vector<unsigned> GroupSymbols;
+    std::vector<unsigned> DefinedAt;
+    std::vector<unsigned> ReadCounts;
+    std::vector<unsigned> TestCounts;
+    std::vector<unsigned> StoreCounts;
+    std::vector<bool> IsCopied;
 
     void NumberValues()
     {
@@ -219,7 +224,7 @@ private:
         }
     }
 
-    // Variables that are updated from their own value
+    // Variables that are changed from their own value
 
     static bool IsArithmetic(Opcode Op)
     {
@@ -227,41 +232,91 @@ private:
                Op == Opcode::FloorDivideConstant;
     }
 
+    static bool IsStore(Opcode Op)
+    {
+        return Op == Opcode::SetTable || Op == Opcode::SetTableString || Op == Opcode::SetTableNumber ||
+               Op == Opcode::SetUpvalue || Op == Opcode::SetGlobal || Op == Opcode::SetPrivateField ||
+               Op == Opcode::SetUserdataString;
+    }
+
+    static bool ReadsTemporaries(Opcode Op)
+    {
+        return Op == Opcode::Call || Op == Opcode::CallFeedback || Op == Opcode::Concat;
+    }
+
     void MergeUpdatedValues()
     {
-        struct Update
+        FindReads();
+        for (unsigned Node = 0; Node < Count; ++Node)
         {
-            unsigned OldValue;
-            unsigned NewValue;
-        };
+            const auto Written = DefinitionsAt(Node);
+            if (!Flow.IsReachable(Node) || Written.size() != 1 || Function.IsSharedOrBoxed(Written[0].Register))
+                continue;
+            const unsigned Old = Groups.Find(ValuesBefore[Node][Written[0].Register]);
+            const unsigned New = Groups.Find(Written[0].Value);
+            if (Old == New || IsCopied[Old] || IsCopied[New] || !IsUpdate(Node, Written[0].Register, Written[0].Value))
+                continue;
+            Groups.Merge(Old, New);
+        }
+    }
 
-        std::vector<Update> Updates;
-        std::vector<unsigned> OtherReads(Groups.Size());
+    void FindReads()
+    {
+        DefinedAt.assign(Groups.Size(), None);
+        ReadCounts.assign(Groups.Size(), 0);
+        TestCounts.assign(Groups.Size(), 0);
+        StoreCounts.assign(Groups.Size(), 0);
+        IsCopied.assign(Groups.Size(), false);
         for (unsigned Node = 0; Node < Count; ++Node)
         {
             if (!Flow.IsReachable(Node))
                 continue;
             const auto &Instr = Proto.Instructions[Node];
-            const bool CanUpdate = IsArithmetic(Instr.Op) && !Function.IsSharedOrBoxed(Instr.A);
-            bool IsUpdate = false;
+            for (const auto &Written : DefinitionsAt(Node))
+                DefinedAt[Written.Value] = Node;
+            for (const auto &Taken : Instr.Captures)
+                if (Taken.Kind == CaptureKind::Value)
+                    IsCopied[Groups.Find(CapturedItem(Instr, Taken.Index, ValuesBefore, ValuesAfter, Node))] = true;
             for (unsigned Register : ReadRegisters(Instr, Proto))
-                if (CanUpdate && Register == Instr.A)
-                    IsUpdate = true;
-                else if (Register < Proto.StackSize)
-                    ++OtherReads[Groups.Find(ValuesBefore[Node][Register])];
-            if (IsUpdate)
-                Updates.push_back({ValuesBefore[Node][Instr.A], ValuesAfter[Node][Instr.A]});
+                if (Register < Proto.StackSize)
+                {
+                    const unsigned Value = ValuesBefore[Node][Register];
+                    ++ReadCounts[Value];
+                    TestCounts[Value] += Instr.Op == Opcode::JumpIf || Instr.Op == Opcode::JumpIfNot;
+                    StoreCounts[Value] += Register == Instr.A && IsStore(Instr.Op);
+                }
         }
+    }
 
-        for (const auto &[OldValue, NewValue] : Updates)
+    bool IsUpdate(unsigned Start, unsigned Register, unsigned New)
+    {
+        const unsigned Old = ValuesBefore[Start][Register];
+        const bool IsOnlyStored = ReadCounts[New] == 1 && StoreCounts[New] == 1;
+        const bool IsUsedAgain = ReadCounts[Old] - TestCounts[Old] > 1;
+        if (!IsUsedAgain && (IsOnlyStored || !IsArithmetic(Proto.Instructions[Start].Op)))
+            return false;
+
+        std::vector<unsigned> Pending{Start};
+        while (!Pending.empty())
         {
-            const unsigned Old = Groups.Find(OldValue);
-            const unsigned New = Groups.Find(NewValue);
-            if (Old == New || OtherReads[Old] == 0)
-                continue;
-            Groups.Merge(Old, New);
-            OtherReads[Groups.Find(Old)] = OtherReads[Old] + OtherReads[New];
+            const unsigned Node = Pending.back();
+            Pending.pop_back();
+            Program.Budget.Spend();
+            const auto &Instr = Proto.Instructions[Node];
+            const bool HasTemporaries = ReadsTemporaries(Instr.Op) || (Node == Start && Instr.Op == Opcode::Move);
+            for (unsigned Read : ReadRegisters(Instr, Proto))
+            {
+                if (Read < Register || Read >= Proto.StackSize)
+                    continue;
+                const unsigned Value = ValuesBefore[Node][Read];
+                if (Read == Register && Value == Old)
+                    return true;
+                if (Read > Register && HasTemporaries && ReadCounts[Value] == 1 && DefinedAt[Value] != None &&
+                    DefinedAt[Value] < Node)
+                    Pending.push_back(DefinedAt[Value]);
+            }
         }
+        return false;
     }
 
     unsigned FirstNodeFrom(unsigned Pc) const
