@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 
 namespace Astra
 {
@@ -72,28 +71,8 @@ void CheckTypeInformation(const Prototype &Proto, unsigned TypeVersion)
 
 void CheckLines(const Prototype &Proto)
 {
-    const std::vector<unsigned> &Lines = Proto.Lines;
-    constexpr unsigned LargestOffset = 255;
-
-    std::size_t Size = std::size_t(1) << 24;
-    for (std::size_t Start = 0; Start < Lines.size(); Start += Size)
-    {
-        unsigned First = Lines[Start], Last = First;
-        std::size_t End = Start;
-        for (; End < std::min(Lines.size(), Start + Size); ++End)
-        {
-            First = std::min(First, Lines[End]);
-            Last = std::max(Last, Lines[End]);
-            if (Last - First > LargestOffset)
-                break;
-        }
-        if (!First)
-            throw Error("A line number is missing");
-        if (End < std::min(Lines.size(), Start + Size))
-            Size = std::bit_floor(End - Start);
-    }
-    if (!Lines.empty() && Size != std::size_t(1) << Proto.LineGroupShift)
-        throw Error("Line numbers are not stored in the usual way");
+    if (std::ranges::find(Proto.Lines, 0u) != Proto.Lines.end())
+        throw Error("A line number is missing");
 }
 
 // Variables

@@ -316,6 +316,7 @@ private:
         }
         case ConstantKind::Import:
             Value.Index = Reader.Read<std::uint32_t>();
+            Value.Index &= UsedImportBits(Value.Index);
             break;
         case ConstantKind::Closure:
             Value.Index = Reader.ReadVarInt();
@@ -411,8 +412,6 @@ private:
         unsigned NameCount = Value.Index >> 30;
         if (!NameCount)
             Reader.Fail("empty import constant path");
-        if (IsStrict && NameCount < 3 && Value.Index << (2 + 10 * NameCount))
-            Reader.Fail("import constant path is too long");
         for (unsigned Name = 0; Name < NameCount; ++Name)
         {
             unsigned Index = (Value.Index >> (20 - 10 * Name)) & 1023;
@@ -443,7 +442,6 @@ private:
         unsigned GroupShift = Reader.ReadByte();
         if (GroupShift > 24)
             Reader.Fail("invalid line info interval");
-        Proto.LineGroupShift = GroupShift;
 
         std::uint8_t Offset = 0;
         Proto.Lines.reserve(CodeSize);
@@ -462,14 +460,8 @@ private:
                 Reader.Fail("invalid line base");
             auto Pc = std::uint64_t(Group) << GroupShift;
             auto End = std::min<std::uint64_t>(CodeSize, (std::uint64_t(Group) + 1) << GroupShift);
-            unsigned Smallest = 255;
             for (; Pc < End; ++Pc)
-            {
-                Smallest = std::min(Smallest, Proto.Lines[std::size_t(Pc)]);
                 Proto.Lines[std::size_t(Pc)] += unsigned(GroupLine);
-            }
-            if (Smallest)
-                Reader.Fail("invalid line base");
         }
     }
 

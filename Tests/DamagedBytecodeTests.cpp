@@ -1,3 +1,4 @@
+#include "Astra/Decompiler.hpp"
 #include "Bytecode.hpp"
 #include "Luau/BytecodeBuilder.h"
 #include "LuauCompatibility.hpp"
@@ -115,7 +116,7 @@ void TestOption()
     Check(IsAccepted(Changed, false), "The option strict-checks does nothing");
 }
 
-// Roblox marks captured references with the number 255
+// Luau ignores some bits, and Roblox can leave anything in them
 
 void TestCaptures()
 {
@@ -130,11 +131,46 @@ void TestCaptures()
         {
             std::string Changed = Bytecode;
             Changed[Main.CodeOffset + (Instr.Pc + 1) * 4 + 3] = char(Marker);
-            Check(IsAccepted(Changed) == (Marker == 0 || Marker == 255), "Wrong result for " + std::to_string(Marker));
+            Check(IsAccepted(Changed), "Refuses the marker " + std::to_string(Marker));
         }
         return;
     }
     Check(false, "There is no closure");
+}
+
+void TestIgnoredBits(int Optimization, std::uint32_t Noise)
+{
+    Options Settings;
+    Settings.IncludeHeader = false;
+    const std::string Bytecode = CompileLuau(Script, Optimization, 1);
+    std::string Changed = Bytecode;
+    auto AddNoise = [&](std::size_t Offset, std::uint32_t UsedBits)
+    {
+        for (unsigned Byte = 0; Byte < 4; ++Byte)
+            Changed[Offset + Byte] = char(Changed[Offset + Byte] | ((Noise & ~UsedBits) >> (Byte * 8) & 255));
+    };
+    for (const Prototype &Proto : ReadBytecode(Bytecode, {}).Prototypes)
+        for (const Instruction &Instr : Proto.Instructions)
+        {
+            const std::size_t Offset = Proto.CodeOffset + Instr.Pc * 4;
+            AddNoise(Offset, UsedOperandBits(Instr.Op));
+            if (InstructionWords(Instr.Op) == 2)
+                AddNoise(Offset + 4, UsedAuxBits(Instr.Op) & (Instr.Op == Opcode::GetImport ? UsedImportBits(Instr.Aux) : ~0u));
+        }
+    Check(Changed != Bytecode, "Nothing was changed");
+    Check(Decompile(Changed, Settings).Source == Decompile(Bytecode, Settings).Source, "Ignored bits change the result");
+}
+
+void TestLineGroups()
+{
+    std::string Bytecode = CompileLuau("print(1)\n\nprint(2)", 1, 1);
+    const std::size_t Position = Bytecode.rfind(std::string("\x01\x18\0", 3));
+    Check(Position != std::string::npos, "There are no line numbers");
+    for (char Shift : {5, 9, 17})
+    {
+        Bytecode[Position + 1] = Shift;
+        Check(IsAccepted(Bytecode), "Refuses line groups of size " + std::to_string(Shift));
+    }
 }
 
 // Damage in every place
@@ -198,6 +234,10 @@ void TestDamagedBytecode()
         RunTest("Changed " + OpcodeName(Case.Op) + " in " + Case.Source, [&]() { TestChange(Case); });
     RunTest("Option strict-checks", TestOption);
     RunTest("Marked captures", TestCaptures);
+    for (int Optimization : {0, 1, 2})
+        for (std::uint32_t Noise : {~0u, 0x5a5a5a5au})
+            RunTest("Ignored bits", [&]() { TestIgnoredBits(Optimization, Noise); });
+    RunTest("Line groups", TestLineGroups);
     for (int Optimization : {0, 1, 2})
         for (int Debug : {0, 2})
             for (bool IsEncoded : {false, true})

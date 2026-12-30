@@ -122,7 +122,11 @@ std::string OpcodeName(Opcode Op);
 
 unsigned InstructionWords(Opcode Op);
 
-std::uint32_t UnusedOperandBits(Opcode Op);
+// The bits that Luau reads. Roblox can leave anything in the others.
+std::uint32_t UsedOperandBits(Opcode Op);
+std::uint32_t UsedAuxBits(Opcode Op);
+std::uint32_t UsedImportBits(std::uint32_t Path);
+
 unsigned FirstVersion(Opcode Op);
 
 bool WritesRegisterA(Opcode Op);

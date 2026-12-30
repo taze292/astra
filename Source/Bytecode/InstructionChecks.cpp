@@ -49,10 +49,6 @@ private:
 
     void CheckOperands() const
     {
-        const bool IsOldLoopStart = Instr.Op == Opcode::Jump && Version <= 2;
-        if (!IsOldLoopStart)
-            Require((Proto.Code[Instr.Pc] & UnusedOperandBits(Instr.Op)) == 0);
-
         switch (Instr.Op)
         {
         case Opcode::LoadBoolean:
@@ -79,26 +75,12 @@ private:
         case Opcode::LoadConstantExtended:
             Require(Instr.Aux > 32767);
             break;
-        case Opcode::FastCall3:
-            Require(Instr.Aux <= 0xffff);
-            break;
         case Opcode::FastProtectedCall:
         case Opcode::NewClass:
             Require((Instr.Op == Opcode::NewClass ? Instr.C : Instr.A) <= 1);
             break;
 
-        case Opcode::JumpCompareNil:
-            Require((Instr.Aux & ~HighBit) == 0);
-            break;
-        case Opcode::JumpCompareBoolean:
-            Require((Instr.Aux & ~HighBit) <= 1);
-            break;
-        case Opcode::JumpCompareNumber:
-        case Opcode::JumpCompareString:
-            Require((Instr.Aux & ~HighBit) <= 0xffffff);
-            break;
         case Opcode::GenericForLoop:
-            Require((Instr.Aux & ~HighBit) <= 255);
             Require((Instr.Aux & HighBit) == 0 || (Instr.Aux & 255) <= 2);
             break;
 

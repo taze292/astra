@@ -96,7 +96,6 @@ struct Prototype
     std::vector<Constant> Constants;
     std::vector<unsigned> Children;
     std::vector<unsigned> Lines;
-    unsigned LineGroupShift = 0;
     std::string_view TypeInformation;
     std::vector<DebugLocal> Locals;
     std::vector<std::string> UpvalueNames;

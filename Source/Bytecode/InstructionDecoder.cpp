@@ -86,17 +86,22 @@ private:
 
     // Decoding instructions
 
+    static void SetOperands(Instruction &Instr, std::uint32_t Word)
+    {
+        Instr.A = (Word >> 8) & 255;
+        Instr.B = (Word >> 16) & 255;
+        Instr.C = (Word >> 24) & 255;
+        Instr.D = std::int32_t(Word) >> 16;
+        Instr.E = std::int32_t(Word) >> 8;
+    }
+
     Instruction DecodeInstruction(unsigned Pc) const
     {
         std::uint32_t Word = Proto.Code[Pc];
 
         Instruction Instr;
         Instr.Pc = Pc;
-        Instr.A = (Word >> 8) & 255;
-        Instr.B = (Word >> 16) & 255;
-        Instr.C = (Word >> 24) & 255;
-        Instr.D = std::int32_t(Word) >> 16;
-        Instr.E = std::int32_t(Word) >> 8;
+        SetOperands(Instr, Word);
 
         unsigned Number = OpcodeNumber(Word);
         if (IsLegacyOpcode(Number))
@@ -106,9 +111,14 @@ private:
         }
 
         Instr.Op = CheckedOpcode(Number);
+        const bool IsOldLoopStart = Instr.Op == Opcode::Jump && Parsed.Version <= 2;
+        if (!IsOldLoopStart)
+            SetOperands(Instr, Word & UsedOperandBits(Instr.Op));
         Instr.NextPc = Pc + InstructionWords(Instr.Op);
         if (InstructionWords(Instr.Op) == 2)
-            Instr.Aux = AuxWord(Pc);
+            Instr.Aux = AuxWord(Pc) & UsedAuxBits(Instr.Op);
+        if (Instr.Op == Opcode::GetImport)
+            Instr.Aux &= UsedImportBits(Instr.Aux);
         return Instr;
     }
 
@@ -196,10 +206,6 @@ private:
                 throw Error("Invalid capture kind");
 
             auto Kind = CaptureKind(KindNumber);
-            const unsigned Unused = Word >> 24;
-            const bool IsRobloxReference = Kind == CaptureKind::Reference && Unused == 255;
-            if (IsStrict && Unused && !IsRobloxReference)
-                throw Error("CAPTURE has an invalid operand");
             if (Instr.Op == Opcode::DuplicateClosure && Kind == CaptureKind::Reference)
                 throw Error("DUPCLOSURE cannot capture a reference");
             if (Kind != CaptureKind::Upvalue && Index >= Proto.StackSize)

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
 namespace Astra
 {
@@ -19,7 +20,7 @@ struct OpenTable
 class TableChecker
 {
 public:
-    explicit TableChecker(const Prototype &Proto) : Proto(Proto) {}
+    TableChecker(const Chunk &Parsed, const Prototype &Proto) : Parsed(Parsed), Proto(Proto) {}
 
     void Check()
     {
@@ -45,6 +46,7 @@ public:
 private:
     static constexpr unsigned LargestList = 16;
 
+    const Chunk &Parsed;
     const Prototype &Proto;
     std::array<OpenTable, 256> Tables;
     unsigned FieldCount = 0;
@@ -55,15 +57,42 @@ private:
         throw Error(OpcodeName(Instr.Op) + " at PC " + std::to_string(Instr.Pc) + ": " + Message);
     }
 
+    static bool SetsField(const Instruction &Instr)
+    {
+        return Instr.Op == Opcode::SetTableNumber || Instr.Op == Opcode::SetTable || Instr.Op == Opcode::SetTableString ||
+               Instr.Op == Opcode::SetUserdataString;
+    }
+
     void CountFields()
     {
         for (const Instruction &Instr : Proto.Instructions)
         {
             const bool IsNumber = Instr.Op == Opcode::SetTableNumber || Instr.Op == Opcode::SetTable;
-            const bool IsName = Instr.Op == Opcode::SetTableString || Instr.Op == Opcode::SetUserdataString;
             NumberFieldCount += IsNumber;
-            FieldCount += IsNumber || IsName;
+            FieldCount += SetsField(Instr);
         }
+    }
+
+    // Inner functions can also fill a table of this function
+
+    unsigned CountInnerFields() const
+    {
+        std::vector<bool> IsSeen(Parsed.Prototypes.size());
+        std::vector<const Prototype *> Pending{&Proto};
+        unsigned Count = 0;
+        while (!Pending.empty())
+        {
+            const Prototype &Current = *Pending.back();
+            Pending.pop_back();
+            Count += unsigned(std::ranges::count_if(Current.Instructions, SetsField));
+            for (unsigned Child : Current.Children)
+                if (!IsSeen[Child])
+                {
+                    IsSeen[Child] = true;
+                    Pending.push_back(&Parsed.Prototypes[Child]);
+                }
+        }
+        return Count;
     }
 
     void AddList(const Instruction &List)
@@ -97,15 +126,16 @@ private:
 
         constexpr unsigned SmallTable = 4;
         const std::uint64_t FieldSize = Creation.B ? std::uint64_t(1) << (Creation.B - 1) : 0;
-        if (FieldSize > std::uint64_t(FieldCount) * 2 + SmallTable)
+        if (FieldSize > std::uint64_t(FieldCount) * 2 + SmallTable &&
+            FieldSize > std::uint64_t(CountInnerFields()) * 2 + SmallTable)
             Fail(Creation, "wrong number of fields");
         Table = {};
     }
 };
 }
 
-void CheckTables(const Prototype &Proto)
+void CheckTables(const Chunk &Parsed, const Prototype &Proto)
 {
-    TableChecker(Proto).Check();
+    TableChecker(Parsed, Proto).Check();
 }
 }

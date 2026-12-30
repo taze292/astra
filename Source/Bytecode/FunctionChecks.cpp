@@ -55,7 +55,7 @@ public:
         CheckFeedback();
         CheckStackSize();
         CheckConstants(Proto);
-        CheckTables(Proto);
+        CheckTables(Parsed, Proto);
         CheckRegisterValues();
     }
 
@@ -131,7 +131,8 @@ private:
         const bool AreReturns =
             Instructions[FirstEnd].Op == Opcode::Return && Instructions[SecondEnd].Op == Opcode::Return;
         return FirstEnd == SecondEnd ||
-               (AreReturns && Proto.Code[Instructions[FirstEnd].Pc] == Proto.Code[Instructions[SecondEnd].Pc]);
+               (AreReturns && Instructions[FirstEnd].A == Instructions[SecondEnd].A &&
+                Instructions[FirstEnd].B == Instructions[SecondEnd].B);
     }
 
     unsigned FollowJumps(unsigned Node) const

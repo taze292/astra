@@ -143,9 +143,36 @@ unsigned InstructionWords(Opcode Op)
     return HasFact(Op, HasAux) ? 2 : 1;
 }
 
-std::uint32_t UnusedOperandBits(Opcode Op)
+std::uint32_t UsedOperandBits(Opcode Op)
 {
-    return ~(OpcodeTable[unsigned(Op)].UsedBits | 255);
+    return OpcodeTable[unsigned(Op)].UsedBits | 255;
+}
+
+std::uint32_t UsedAuxBits(Opcode Op)
+{
+    constexpr std::uint32_t HighBit = 0x80000000u;
+    switch (Op)
+    {
+    case Opcode::JumpCompareNil:
+        return HighBit;
+    case Opcode::JumpCompareBoolean:
+        return HighBit | 1;
+    case Opcode::JumpCompareNumber:
+    case Opcode::JumpCompareString:
+        return HighBit | 0xffffff;
+    case Opcode::GenericForLoop:
+        return HighBit | 255;
+    case Opcode::FastCall3:
+        return 0xffff;
+    default:
+        return ~0u;
+    }
+}
+
+std::uint32_t UsedImportBits(std::uint32_t Path)
+{
+    const unsigned NameCount = Path >> 30;
+    return NameCount < 3 ? ~(~0u >> (2 + 10 * NameCount)) : ~0u;
 }
 
 unsigned FirstVersion(Opcode Op)
