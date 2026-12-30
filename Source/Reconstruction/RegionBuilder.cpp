@@ -26,7 +26,7 @@ void AddLoopBody(Statement &Loop, StatementList Body)
 RegionBuilder::RegionBuilder(FunctionState &Function)
     : Function(Function), Program(Function.Program), Proto(Function.Proto), Instructions(Function.Proto.Instructions),
       Flow(Function.Flow), Translator(Function), Values(Function, Translator), Conditions(Function, Translator, Values),
-      VisitCounts(Function.Proto.Instructions.size())
+      VisitCounts(Function.Proto.Instructions.size()), Copies(Function)
 {
 }
 
@@ -110,6 +110,8 @@ void RegionBuilder::CountVisit(const Region &Current)
     if (++VisitCounts[Current.Node] > MaxCopies)
         throw StructureError("shared region exceeds duplication budget at " +
                              std::to_string(Instructions[Current.Node].Pc) + " in " + RegionText(Current));
+    if (VisitCounts[Current.Node] > 1)
+        ++CopiedNodes;
 }
 
 std::string RegionBuilder::RegionText(const Region &Current) const
@@ -168,8 +170,11 @@ bool RegionBuilder::AddExit(const Region &Current, int Target, StatementList &Ou
         Program.Budget.Spend();
         if (Instr.Op == Opcode::Return && IsOutside)
         {
+            const std::size_t FirstStatement = Out.size();
             AddPassed();
             Translator.Translate(Instr, Out);
+            if (!Passed.empty() && Passed.front() <= Node)
+                Copies.Separate(Out, FirstStatement, Passed.front(), Node + 1);
             return true;
         }
 
@@ -412,7 +417,12 @@ void RegionBuilder::BuildBranch(Region &Current)
     Branch.Text = "not (" + Test.Text + ")";
     Branch.Body = BuildInner(Current, Test.Fallthrough, JoinPc);
     if (JoinPc != unsigned(Test.Target))
+    {
+        const unsigned CopiedBefore = CopiedNodes;
         Branch.ElseBody = BuildInner(Current, unsigned(Test.Target), JoinPc);
+        if (CopiedNodes != CopiedBefore)
+            Copies.Separate(Branch.ElseBody, 0, Function.NodeAt(unsigned(Test.Target)), Function.NodeAt(JoinPc));
+    }
     Current.Statements.push_back(std::move(Branch));
     Current.Node = Function.NodeAt(JoinPc);
 }

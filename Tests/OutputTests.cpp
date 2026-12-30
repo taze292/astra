@@ -92,6 +92,45 @@ void TestReadable(const ReadableCase &Case, int Optimization)
           "Should not contain " + Case.Forbidden + ":\n" + Output);
 }
 
+// Variables without debug information
+
+const ReadableCase VariableCases[] = {
+    {"a counter that a loop and its functions change",
+     "local function f(list) print(#list) local alive = 0 local out = {} for _, v in list do out[v] = function() alive "
+     "-= 1 return alive end alive += 1 end return out[1](), alive end return f({ 1, 2 })",
+     "Value1 += 1", "[1] ="},
+    {"a changed parameter",
+     "local function f(text, n) text = tostring(text) if n > 1 then text = text:rep(n) end return text end return f(5, "
+     "2), f(6, 1)",
+     "Argument1 = tostring(Argument1)", "local Value"},
+    {"a changed loop variable",
+     "local out = {} for key, value in { a = 1 } do if value == 1 then key = key .. \"x\" end out[key] = value end "
+     "return out.ax",
+     "Key ..= \"x\"", "= Key\n"},
+    {"a value that is changed step by step",
+     "local function f(a, b) local x = a * b print(x) x = x + a print(x) x = x * 2 return x end return f(2, 3)",
+     "Value1 += Argument1", "Value2"},
+    {"two values that share a register",
+     "local function f(a) do local x = a * 2 print(x, x) end do local y = a .. \"!\" print(y, y) end end f(2) return 1",
+     "local Value2 = ", "\n    Value1 = "},
+    {"two values on different paths",
+     "local function f(a) if a > 1 then local x = a * 2 print(x, x) else local y = a - 5 print(y, y) end return a end "
+     "return f(1), f(2)",
+     "local Value2 = ", "local Value1\n"},
+    {"one value from different paths",
+     "local function f(a) local x if a > 1 then x = a * 2 else x = a - 5 end print(x) return x end return f(1), f(2)",
+     "", "Value2"},
+};
+
+void TestVariables(const ReadableCase &Case, int Optimization)
+{
+    const std::string Bytecode = CompileLuau(Case.Source, Optimization, 0);
+    const std::string Output = Decompile(Bytecode, WithoutComments()).Source;
+    CheckSameBehavior(Output, Bytecode);
+    Check(Contains(Output, Case.Expected), "Should contain " + Case.Expected + ":\n" + Output);
+    Check(!Contains(Output, Case.Forbidden), "Should not contain " + Case.Forbidden + ":\n" + Output);
+}
+
 // Names
 
 struct NameCase
@@ -336,6 +375,9 @@ void TestOutput()
     for (const auto &Case : ReadableCases)
         for (int Optimization : {1, 2})
             RunTest("Readable: " + Case.Name, [&]() { TestReadable(Case, Optimization); });
+    for (const auto &Case : VariableCases)
+        for (int Optimization : {0, 1})
+            RunTest("Variables: " + Case.Name, [&]() { TestVariables(Case, Optimization); });
     for (const auto &Case : TypeNameCases)
         RunTest("Name in " + Case.Source, [&]() { TestTypeName(Case); });
     RunTest("Casing", TestCasing);
