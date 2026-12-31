@@ -232,7 +232,8 @@ bool ClosureTranslator::NeverChangesAfter(unsigned Node, unsigned SymbolId, unsi
         return false;
     const unsigned Creation = Node;
     std::vector<bool> IsSeen(Proto.Instructions.size());
-    std::vector<unsigned> Pending = Function.Flow.Successors[Creation];
+    const auto First = Function.Flow.Successors[Creation];
+    std::vector<unsigned> Pending(First.begin(), First.end());
     while (!Pending.empty())
     {
         unsigned Current = Pending.back();

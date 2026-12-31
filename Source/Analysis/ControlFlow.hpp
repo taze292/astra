@@ -11,8 +11,8 @@ namespace Astra
 class ControlFlow
 {
 public:
-    EdgeList Successors;
-    EdgeList Predecessors;
+    FixedEdges Successors;
+    FixedEdges Predecessors;
 
     std::vector<int> Dominators;
     std::vector<int> PostDominators;

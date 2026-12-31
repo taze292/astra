@@ -314,7 +314,8 @@ private:
 
     void MergeWhileShared(unsigned Register, unsigned Value, unsigned Start, std::vector<unsigned> &VisitedFor)
     {
-        std::vector<unsigned> Pending = Flow.Successors[Start];
+        const auto First = Flow.Successors[Start];
+        std::vector<unsigned> Pending(First.begin(), First.end());
         while (!Pending.empty())
         {
             unsigned Node = Pending.back();

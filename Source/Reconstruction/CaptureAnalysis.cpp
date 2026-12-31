@@ -98,7 +98,8 @@ private:
     bool CheckCapture(unsigned Start)
     {
         std::vector<bool> IsSeen(Instructions.size());
-        std::vector<unsigned> Pending = Function.Flow.Successors[Start];
+        const auto First = Function.Flow.Successors[Start];
+        std::vector<unsigned> Pending(First.begin(), First.end());
         std::vector<Edge> Jumps;
         bool IsCapturedAgain = false;
         bool IsWritten = false;
@@ -139,7 +140,8 @@ private:
     bool CheckClose(unsigned Start)
     {
         std::vector<bool> IsSeen(Instructions.size());
-        std::vector<unsigned> Pending = Function.Flow.Successors[Start];
+        const auto First = Function.Flow.Successors[Start];
+        std::vector<unsigned> Pending(First.begin(), First.end());
         bool IsOldValueRead = false;
         bool HasSideEffect = false;
         while (!Pending.empty())

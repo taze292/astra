@@ -136,7 +136,10 @@ bool CanLoopChange(const FunctionState &Function, const LoopNodes &Loop, const L
     if (Loop.IsForLoop)
         Pending.push_back(Loop.Tail);
     else
-        Pending = Flow.Predecessors[Loop.Head];
+    {
+        const auto Sources = Flow.Predecessors[Loop.Head];
+        Pending.assign(Sources.begin(), Sources.end());
+    }
 
     std::vector<bool> IsSeen(Loop.Tail - Loop.Head + 1);
     while (!Pending.empty())

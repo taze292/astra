@@ -14,11 +14,29 @@ EdgeList ReverseEdges(const EdgeList &Edges)
     return Reversed;
 }
 
+FixedEdges ReverseEdges(const FixedEdges &Edges)
+{
+    FixedEdges Reversed;
+    Reversed.Starts.assign(Edges.size() + 1, 0);
+    Reversed.Targets.resize(Edges.Targets.size());
+    for (unsigned Target : Edges.Targets)
+        ++Reversed.Starts[Target + 1];
+    for (std::size_t Node = 0; Node < Edges.size(); ++Node)
+        Reversed.Starts[Node + 1] += Reversed.Starts[Node];
+    std::vector<unsigned> Next(Reversed.Starts.begin(), Reversed.Starts.end() - 1);
+    for (unsigned Node = 0; Node < Edges.size(); ++Node)
+        for (unsigned Target : Edges[Node])
+            Reversed.Targets[Next[Target]++] = Node;
+    return Reversed;
+}
+
 // Block order and dominators
 
-std::vector<unsigned> ReversePostorder(const EdgeList &Edges, unsigned Root, AnalysisBudget &Budget)
+template <typename Graph>
+std::vector<unsigned> ReversePostorder(const Graph &Edges, unsigned Root, AnalysisBudget &Budget)
 {
     std::vector<unsigned> Order;
+    Order.reserve(Edges.size());
     std::vector<bool> Seen(Edges.size());
     std::vector<std::pair<unsigned, unsigned>> Stack{{Root, 0}};
     Seen[Root] = true;
@@ -45,8 +63,8 @@ std::vector<unsigned> ReversePostorder(const EdgeList &Edges, unsigned Root, Ana
     return Order;
 }
 
-std::vector<int> FindDominators(const EdgeList &Edges, const EdgeList &ReverseEdges, unsigned Root,
-                                AnalysisBudget &Budget)
+template <typename Graph>
+std::vector<int> FindDominators(const Graph &Edges, const Graph &ReverseEdges, unsigned Root, AnalysisBudget &Budget)
 {
     std::vector<unsigned> Order = ReversePostorder(Edges, Root, Budget);
     std::vector<unsigned> Rank(Edges.size());
@@ -101,6 +119,11 @@ std::vector<int> FindDominators(const EdgeList &Edges, const EdgeList &ReverseEd
     }
     return Parent;
 }
+
+template std::vector<unsigned> ReversePostorder(const EdgeList &, unsigned, AnalysisBudget &);
+template std::vector<unsigned> ReversePostorder(const FixedEdges &, unsigned, AnalysisBudget &);
+template std::vector<int> FindDominators(const EdgeList &, const EdgeList &, unsigned, AnalysisBudget &);
+template std::vector<int> FindDominators(const FixedEdges &, const FixedEdges &, unsigned, AnalysisBudget &);
 
 // Nodes that can reach each other
 

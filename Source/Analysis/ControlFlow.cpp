@@ -3,13 +3,13 @@
 #include "RegisterUse.hpp"
 
 #include <algorithm>
-#include <queue>
-#include <utility>
 
 namespace Astra
 {
 namespace
 {
+constexpr unsigned None = ~0u;
+
 bool EndsStraightLine(const Instruction &Instr)
 {
     switch (Instr.Op)
@@ -34,11 +34,11 @@ bool EndsStraightLine(const Instruction &Instr)
 class WorkQueue
 {
 public:
-    explicit WorkQueue(std::size_t NodeCount) : IsQueued(NodeCount, false) {}
+    explicit WorkQueue(std::size_t NodeCount) : Nodes(NodeCount), IsQueued(NodeCount, false) {}
 
     bool IsEmpty() const
     {
-        return Nodes.empty();
+        return Count == 0;
     }
 
     void Add(unsigned Node)
@@ -46,20 +46,31 @@ public:
         if (IsQueued[Node])
             return;
         IsQueued[Node] = true;
-        Nodes.push(Node);
+        Nodes[End] = Node;
+        End = Next(End);
+        ++Count;
     }
 
     unsigned Take()
     {
-        unsigned Node = Nodes.front();
-        Nodes.pop();
+        const unsigned Node = Nodes[Start];
+        Start = Next(Start);
+        --Count;
         IsQueued[Node] = false;
         return Node;
     }
 
 private:
-    std::queue<unsigned> Nodes;
+    std::vector<unsigned> Nodes;
     std::vector<bool> IsQueued;
+    std::size_t Start = 0;
+    std::size_t End = 0;
+    std::size_t Count = 0;
+
+    std::size_t Next(std::size_t Place) const
+    {
+        return Place + 1 == Nodes.size() ? 0 : Place + 1;
+    }
 };
 }
 
@@ -82,34 +93,32 @@ ControlFlow::ControlFlow(const Prototype &Proto, std::size_t MaxCells, AnalysisB
 void ControlFlow::FindEdgesAndBlocks(const Prototype &Proto)
 {
     auto Count = unsigned(Proto.Instructions.size());
-    Successors.resize(Count + 1);
-    Predecessors.resize(Count + 1);
+    Successors.Starts.reserve(Count + std::size_t(2));
+    Successors.Targets.reserve(Count + Count / 4);
+    Blocks.reserve(Count);
     std::vector<bool> StartsBlock(Count + 1);
 
     for (unsigned Node = 0; Node < Count; ++Node)
     {
         const auto &Instr = Proto.Instructions[Node];
-        auto AddEdge = [&](unsigned Target)
-        {
-            Successors[Node].push_back(Target);
-            Predecessors[Target].push_back(Node);
-        };
-
         if (Instr.JumpTarget() >= 0)
         {
             auto Target = unsigned(Proto.InstructionAt(unsigned(Instr.JumpTarget())));
-            AddEdge(Target);
+            Successors.Add(Target);
             StartsBlock[Target] = true;
             StartsBlock[Node + 1] = true;
         }
 
         if (Instr.Op == Opcode::Return)
-            AddEdge(Count);
+            Successors.Add(Count);
         else if (!EndsStraightLine(Instr))
-            AddEdge(Node + 1);
+            Successors.Add(Node + 1);
         if (EndsStraightLine(Instr))
             StartsBlock[Node + 1] = true;
+        Successors.FinishNode();
     }
+    Successors.FinishNode();
+    Predecessors = ReverseEdges(Successors);
 
     unsigned Block = 0;
     for (unsigned Node = 0; Node < Count; ++Node)
@@ -128,33 +137,40 @@ void ControlFlow::NumberDominatorTree()
         return Dominators[Node] < 0 || unsigned(Dominators[Node]) == Node;
     };
 
-    EdgeList Children(Count);
-    for (unsigned Node = 0; Node < Count; ++Node)
+    std::vector<unsigned> NextChild(Count, None);
+    std::vector<unsigned> NextSibling(Count, None);
+    for (unsigned Node = Count; Node-- > 0;)
         if (!IsRoot(Node))
-            Children[unsigned(Dominators[Node])].push_back(Node);
+        {
+            unsigned &First = NextChild[unsigned(Dominators[Node])];
+            NextSibling[Node] = First;
+            First = Node;
+        }
 
     EnterOrder.resize(Count);
     ExitOrder.resize(Count);
     unsigned Clock = 0;
+    std::vector<unsigned> Stack;
     for (unsigned Root = 0; Root < Count; ++Root)
     {
         if (!IsRoot(Root))
             continue;
 
-        std::vector<std::pair<unsigned, unsigned>> Stack{{Root, 0}};
+        Stack.push_back(Root);
         EnterOrder[Root] = Clock++;
         while (!Stack.empty())
         {
-            auto &[Node, NextChild] = Stack.back();
-            if (NextChild == Children[Node].size())
+            const unsigned Node = Stack.back();
+            const unsigned Child = NextChild[Node];
+            if (Child == None)
             {
                 ExitOrder[Node] = Clock;
                 Stack.pop_back();
                 continue;
             }
-            unsigned Child = Children[Node][NextChild++];
+            NextChild[Node] = NextSibling[Child];
             EnterOrder[Child] = Clock++;
-            Stack.emplace_back(Child, 0);
+            Stack.push_back(Child);
         }
     }
 }
