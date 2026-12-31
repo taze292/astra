@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <set>
+#include <iterator>
 
 namespace Astra
 {
@@ -81,28 +81,14 @@ std::string ToSnakeCase(std::string_view Text)
 
 // Checking names
 
-bool IsLetterOrDigit(char Character)
-{
-    return std::isalnum(static_cast<unsigned char>(Character)) != 0;
-}
-
-bool IsDigit(char Character)
-{
-    return std::isdigit(static_cast<unsigned char>(Character)) != 0;
-}
-
-bool IsNameCharacter(char Character)
-{
-    return IsLetterOrDigit(Character) || Character == '_';
-}
-
 bool IsKeyword(std::string_view Text)
 {
-    static const std::set<std::string_view> Keywords = {
+    constexpr std::size_t Shortest = 2, Longest = 8;
+    static constexpr std::string_view Keywords[] = {
         "and",   "break", "do",  "else", "elseif", "end",    "false", "for",  "function", "if",    "in",
         "local", "nil",   "not", "or",   "repeat", "return", "then",  "true", "until",    "while",
     };
-    return Keywords.contains(Text);
+    return Text.size() >= Shortest && Text.size() <= Longest && std::ranges::find(Keywords, Text) != std::end(Keywords);
 }
 
 bool IsIdentifier(std::string_view Text)

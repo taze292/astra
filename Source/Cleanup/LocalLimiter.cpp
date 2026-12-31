@@ -23,8 +23,7 @@ template <typename Visitor> void ForEachSymbol(const Statement &Current, const V
     ForEachInside(Current,
                   [&](const Statement &Inner)
                   {
-                      for (unsigned SymbolId : FindSymbols(Inner.Text))
-                          Visit(SymbolId);
+                      ForEachSymbolIn(Inner.Text, Visit);
                       for (unsigned SymbolId : Inner.OuterVariables)
                           Visit(SymbolId);
                       for (unsigned SymbolId : Inner.Targets)
@@ -72,7 +71,7 @@ private:
     void FindLocals(const StatementList &Statements)
     {
         LocalsOf.clear();
-        for (const auto &[SymbolId, List] : FindScopes(Statements))
+        for (const auto &[SymbolId, List, FirstUse] : FindScopes(Statements))
         {
             const auto &Variable = Function.Program.Symbols[SymbolId];
             if (Variable.Owner == Function.Id && !Variable.IsParameter && !Variable.IsBoxed &&
@@ -84,7 +83,7 @@ private:
     std::size_t CountAlwaysVisible(const StatementList &Statements) const
     {
         std::size_t Count = Function.Parameters.size() + CountMultiValueSymbols(Function);
-        for (const auto &[SymbolId, List] : FindScopes(Statements))
+        for (const auto &[SymbolId, List, FirstUse] : FindScopes(Statements))
         {
             const auto &Variable = Function.Program.Symbols[SymbolId];
             if (Variable.Owner == Function.Id && !Variable.IsParameter && Variable.IsBoxed &&

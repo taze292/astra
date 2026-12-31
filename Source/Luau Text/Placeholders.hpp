@@ -21,4 +21,16 @@ std::vector<unsigned> FindSymbols(const std::string &Text);
 std::optional<unsigned> AsSymbol(const std::string &Text);
 
 unsigned ParsePlaceholderNumber(std::string_view Digits);
+
+unsigned ReadSymbol(std::string_view Text, std::size_t &Position);
+
+template <typename Function> void ForEachSymbolIn(std::string_view Text, const Function &Visit)
+{
+    std::size_t Position = Text.find(SymbolStart);
+    while (Position != std::string_view::npos)
+    {
+        Visit(ReadSymbol(Text, Position));
+        Position = Text.find(SymbolStart, Position);
+    }
+}
 }

@@ -31,7 +31,7 @@ private:
     };
 
     const FunctionState &Function;
-    const std::map<unsigned, const StatementList *> Scopes;
+    const VariableScopes Scopes;
     std::set<const StatementList *> OpenLists;
 
     bool IsCaptured(unsigned SymbolId) const
@@ -75,7 +75,7 @@ private:
         for (unsigned SymbolId : Inside.Captured)
         {
             const bool IsKept = std::ranges::find(Loop.OuterVariables, SymbolId) != Loop.OuterVariables.end();
-            if (Inside.Assigned.contains(SymbolId) && !IsKept && OpenLists.contains(Scopes.at(SymbolId)))
+            if (Inside.Assigned.contains(SymbolId) && !IsKept && OpenLists.contains(Scopes.Find(SymbolId)->List))
                 return false;
         }
         return true;

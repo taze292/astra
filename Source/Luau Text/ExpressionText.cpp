@@ -196,9 +196,11 @@ std::size_t FindClosingBracket(const std::string &Text, std::size_t Start)
 
 unsigned NestingDepth(const std::string &Text)
 {
+    constexpr std::string_view Interesting = "\"'()[]{}";
     unsigned Depth = 0;
     unsigned Deepest = 0;
-    for (std::size_t Index = 0; Index < Text.size(); ++Index)
+    for (std::size_t Index = Text.find_first_of(Interesting); Index < Text.size();
+         Index = Text.find_first_of(Interesting, Index + 1))
     {
         if (IsQuote(Text[Index]))
             Index = FindStringEnd(Text, Index);

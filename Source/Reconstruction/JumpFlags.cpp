@@ -77,7 +77,7 @@ void JumpFlags::AddFirstValues(StatementList &Statements) const
         return;
 
     ListSymbols Flags;
-    for (const auto &[SymbolId, List] : FindScopes(Statements))
+    for (const auto &[SymbolId, List, FirstUse] : FindScopes(Statements))
         if (Used.contains(SymbolId))
             Flags[List].push_back(SymbolId);
     AddAssignments(Statements, Flags);

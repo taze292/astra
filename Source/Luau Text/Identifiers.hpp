@@ -7,10 +7,21 @@
 
 namespace Astra
 {
-bool IsLetterOrDigit(char Character);
-bool IsDigit(char Character);
+constexpr bool IsDigit(char Character)
+{
+    return Character >= '0' && Character <= '9';
+}
 
-bool IsNameCharacter(char Character);
+constexpr bool IsLetterOrDigit(char Character)
+{
+    const char Lower = char(Character | 0x20);
+    return IsDigit(Character) || (Lower >= 'a' && Lower <= 'z');
+}
+
+constexpr bool IsNameCharacter(char Character)
+{
+    return IsLetterOrDigit(Character) || Character == '_';
+}
 
 bool IsKeyword(std::string_view Text);
 

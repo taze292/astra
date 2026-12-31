@@ -17,7 +17,7 @@ class ParenthesisRemover
 {
 public:
     ParenthesisRemover(const std::string &Source, const std::vector<ExpressionNode> &Nodes)
-        : Source(Source), Nodes(Nodes), IsRemoved(Source.size(), false)
+        : Source(Source), Nodes(Nodes)
     {
     }
 
@@ -26,32 +26,31 @@ public:
         Visit(NodeId, {NodeUsage, {}, 0, false});
     }
 
-    std::string Result() const
+    std::string Result()
     {
+        std::ranges::sort(Removed);
         std::string Text;
         Text.reserve(Source.size());
-        for (std::size_t Index = 0; Index < Source.size(); ++Index)
+        std::size_t Next = 0;
+        for (std::size_t Index = 0; Index < Removed.size(); ++Index)
         {
-            if (!IsRemoved[Index])
-            {
-                Text += Source[Index];
+            Text.append(Source, Next, Removed[Index] - Next);
+            Next = Removed[Index] + 1;
+            if (Index + 1 < Removed.size() && Removed[Index + 1] == Next)
                 continue;
-            }
-            char Before = Text.empty() ? ' ' : Text.back();
-            std::size_t Next = Index + 1;
-            while (Next < Source.size() && IsRemoved[Next])
-                ++Next;
-            char After = Next < Source.size() ? Source[Next] : ' ';
+            const char Before = Text.empty() ? ' ' : Text.back();
+            const char After = Next < Source.size() ? Source[Next] : ' ';
             if (WouldMerge(Before, After))
                 Text += ' ';
         }
+        Text.append(Source, Next);
         return Text;
     }
 
 private:
     const std::string &Source;
     const std::vector<ExpressionNode> &Nodes;
-    std::vector<bool> IsRemoved;
+    std::vector<std::size_t> Removed;
 
     struct Context
     {
@@ -69,8 +68,8 @@ private:
             int Inner = Node.Children[0].first;
             if (IsRemovable(Nodes[std::size_t(Inner)], Where))
             {
-                IsRemoved[Node.OpenParenthesis] = true;
-                IsRemoved[Node.CloseParenthesis] = true;
+                Removed.push_back(Node.OpenParenthesis);
+                Removed.push_back(Node.CloseParenthesis);
                 Visit(Inner, Where);
             }
             else

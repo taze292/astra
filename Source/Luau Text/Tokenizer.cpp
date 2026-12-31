@@ -14,7 +14,11 @@ namespace
 class Tokenizer
 {
 public:
-    Tokenizer(const std::string &Source, std::vector<Token> &Tokens) : Source(Source), Tokens(Tokens) {}
+    Tokenizer(const std::string &Source, std::vector<Token> &Tokens) : Source(Source), Tokens(Tokens)
+    {
+        constexpr std::size_t UsualTokenSize = 4;
+        Tokens.reserve(Source.size() / UsualTokenSize + 2);
+    }
 
     bool Run()
     {
@@ -132,9 +136,11 @@ private:
 
         std::size_t Begin = Position;
         std::size_t Length = ShortSymbols.find(Source[Position]) != std::string_view::npos ? 1 : 0;
-        for (std::string_view Symbol : LongSymbols)
-            if (Length < 2 && StartsWith(Symbol))
-                Length = Symbol.size();
+        const char Second = Position + 1 < Source.size() ? Source[Position + 1] : ' ';
+        if (Second == '=' || Second == '.' || Second == '/')
+            for (std::string_view Symbol : LongSymbols)
+                if (Length < 2 && StartsWith(Symbol))
+                    Length = Symbol.size();
         if (!Length)
             return false;
 

@@ -25,7 +25,7 @@ Declarations PlanDeclarations(const FunctionState &Function, const StatementList
 {
     Declarations Plan;
     const auto Scopes = FindScopes(Statements);
-    for (const auto &[SymbolId, List] : Scopes)
+    for (const auto &[SymbolId, List, FirstUse] : Scopes)
     {
         const auto &Variable = Function.Program.Symbols[SymbolId];
         if (Variable.Owner != Function.Id || Variable.IsParameter || Variable.Table != None)
@@ -35,9 +35,7 @@ Declarations PlanDeclarations(const FunctionState &Function, const StatementList
             Plan.AtTop.insert(SymbolId);
             continue;
         }
-        auto First = std::find_if(List->begin(), List->end(),
-                                  [&](const Statement &Current) { return MentionsSymbol(Current, SymbolId); });
-        if (First != List->end() && !CanDeclare(*First, SymbolId))
+        if (!CanDeclare((*List)[FirstUse], SymbolId))
             Plan.InList[List].insert(SymbolId);
     }
 
@@ -46,7 +44,7 @@ Declarations PlanDeclarations(const FunctionState &Function, const StatementList
         const auto &Outermost = Plan.InList[&Statements];
         Plan.AtTop.insert(Outermost.begin(), Outermost.end());
         for (unsigned SymbolId : Function.Registers)
-            if (Scopes.contains(SymbolId) && !Function.Program.Symbols[SymbolId].IsParameter)
+            if (Scopes.Find(SymbolId) && !Function.Program.Symbols[SymbolId].IsParameter)
                 Plan.AtTop.insert(SymbolId);
     }
     return Plan;
