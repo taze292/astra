@@ -7,7 +7,7 @@ namespace Astra
 {
 // Opcodes
 
-enum class Opcode : unsigned
+enum class Opcode : std::uint8_t
 {
     Nop = 0,
     Break = 1,
@@ -144,7 +144,7 @@ bool FallsThrough(Opcode Op);
 
 // Constants and captures
 
-enum class ConstantKind : unsigned
+enum class ConstantKind : std::uint8_t
 {
     Nil = 0,
     Boolean = 1,

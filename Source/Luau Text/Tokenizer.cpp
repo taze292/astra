@@ -27,7 +27,7 @@ public:
             SkipSpacesAndComments();
             if (Position >= Source.size())
             {
-                Tokens.push_back({TokenKind::EndOfText, Position, Position, {}});
+                Tokens.push_back({TokenKind::EndOfText, std::uint32_t(Position), std::uint32_t(Position), {}});
                 return true;
             }
             if (!ReadToken())
@@ -52,7 +52,7 @@ private:
 
     void AddToken(TokenKind Kind, std::size_t Begin)
     {
-        Tokens.push_back({Kind, Begin, Position, TextFrom(Begin)});
+        Tokens.push_back({Kind, std::uint32_t(Begin), std::uint32_t(Position), TextFrom(Begin)});
     }
 
     // Spaces and comments

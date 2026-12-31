@@ -27,17 +27,17 @@ struct SymbolTraits
 
 struct Symbol : SymbolTraits
 {
-    std::string Name;
-    std::string OriginalName;
-    std::string TypeName;
-    unsigned Owner = 0;
-
     bool IsShared = false;
     bool IsCaptured = false;
     bool IsSelf = false;
     bool IsUnused = false;
     bool IsClass = false;
     unsigned Table = None;
+    unsigned Owner = 0;
+
+    std::string Name;
+    std::string OriginalName;
+    std::string_view TypeName;
 };
 
 struct ClassInfo

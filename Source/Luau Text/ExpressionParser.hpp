@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,7 +11,7 @@ namespace Astra
 {
 // Tokens
 
-enum class TokenKind
+enum class TokenKind : std::uint8_t
 {
     Name,
     Keyword,
@@ -24,8 +25,8 @@ enum class TokenKind
 struct Token
 {
     TokenKind Kind;
-    std::size_t Begin;
-    std::size_t End;
+    std::uint32_t Begin;
+    std::uint32_t End;
     std::string_view Text;
 };
 
@@ -33,7 +34,7 @@ bool Tokenize(const std::string &Source, std::vector<Token> &Tokens);
 
 // The tree
 
-enum class Usage
+enum class Usage : std::uint8_t
 {
     SingleValue,
     LastInList,
@@ -42,7 +43,7 @@ enum class Usage
     UnaryOperand
 };
 
-enum class NodeKind
+enum class NodeKind : std::uint8_t
 {
     Atom,
     Group,
@@ -59,13 +60,13 @@ struct ExpressionNode
     bool IsPrefixExpression = false;
     bool IsMultiValue = false;
     int Strength = 100;
-    std::string_view Operator;
-    std::size_t OpenParenthesis = 0;
-    std::size_t CloseParenthesis = 0;
-    std::vector<std::pair<int, Usage>> Children;
     int Height = 1;
-    std::size_t Begin = 0;
-    std::size_t End = 0;
+    std::uint32_t OpenParenthesis = 0;
+    std::uint32_t CloseParenthesis = 0;
+    std::uint32_t Begin = 0;
+    std::uint32_t End = 0;
+    std::string_view Operator;
+    std::vector<std::pair<int, Usage>> Children;
 };
 
 // Strength of the operators

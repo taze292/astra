@@ -1,11 +1,12 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace Astra
 {
-enum class StatementKind
+enum class StatementKind : std::uint8_t
 {
     Assign,
     Raw,
@@ -29,6 +30,11 @@ struct TableField
 struct Statement
 {
     StatementKind Kind = StatementKind::Raw;
+    bool IsPure = false;
+    bool IsCall = false;
+    bool IsTableConstructor = false;
+    bool IsListItem = false;
+    bool HasAllValues = false;
 
     std::vector<unsigned> Targets;
 
@@ -37,16 +43,8 @@ struct Statement
     std::vector<Statement> Body;
     std::vector<Statement> ElseBody;
 
-    bool IsPure = false;
-    bool IsCall = false;
-
     std::vector<unsigned> OuterVariables;
-
-    bool IsTableConstructor = false;
     std::vector<TableField> Fields;
-
-    bool IsListItem = false;
-    bool HasAllValues = false;
 };
 
 using StatementList = std::vector<Statement>;
