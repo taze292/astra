@@ -17,18 +17,48 @@ bool Contains(const std::string &Text, const std::string &Part)
     return Text.find(Part) != std::string::npos;
 }
 
-bool HasTarget(const Statement &Current, unsigned SymbolId)
+struct WriteCounts
 {
-    return std::find(Current.Targets.begin(), Current.Targets.end(), SymbolId) != Current.Targets.end();
-}
+    unsigned Direct = 0;
+    unsigned All = 0;
+};
 
-unsigned CountWrites(const Statement &Current, unsigned SymbolId)
+class EarlierWrites
 {
-    unsigned Count = 0;
-    ForEachInside(Current, [&](const Statement &Inner)
-                  { Count += unsigned(std::count(Inner.Targets.begin(), Inner.Targets.end(), SymbolId)); });
-    return Count;
-}
+public:
+    explicit EarlierWrites(StatementEditor &List) : List(List) {}
+
+    WriteCounts CountBefore(std::size_t Index, unsigned SymbolId)
+    {
+        for (; End < Index; ++End)
+            Count(List[End], 1);
+        const auto *Found = Counts.Find(SymbolId);
+        return Found ? *Found : WriteCounts();
+    }
+
+    void GoBackTo(std::size_t Index)
+    {
+        while (End > Index)
+            Count(List[--End], ~0u);
+    }
+
+private:
+    StatementEditor &List;
+    SymbolMap<WriteCounts> Counts;
+    std::size_t End = 0;
+
+    void Count(const Statement &Current, unsigned Change)
+    {
+        for (unsigned SymbolId : Current.Targets)
+            Counts[SymbolId].Direct += Change;
+        ForEachInside(Current,
+                      [&](const Statement &Inner)
+                      {
+                          for (unsigned SymbolId : Inner.Targets)
+                              Counts[SymbolId].All += Change;
+                      });
+    }
+};
 
 class ExpressionInliner
 {
@@ -46,8 +76,11 @@ public:
     {
         CleanInnerLists(List);
         StatementEditor Editor(List);
+        EarlierWrites Writes(Editor);
+        Earlier = &Writes;
         for (std::size_t Index = 0; Index < Editor.Size();)
         {
+            Writes.GoBackTo(Index);
             Editor.MoveTo(Index + 1);
             Outcome Result = CleanStatement(Editor, Index);
             HasChanged |= Result != Outcome::Unchanged;
@@ -73,6 +106,7 @@ private:
     VariableUses &Uses;
 
     SymbolMap<unsigned> OuterWrites;
+    EarlierWrites *Earlier = nullptr;
 
     void CleanInnerLists(StatementList &List)
     {
@@ -141,7 +175,7 @@ private:
         bool CanRemove =
             !Copy.MustKeep || (Copy.IsCaptured && !Copy.IsDebugName && !Copy.KeepSpelling && !Copy.IsParameter);
         if (!Source || *Source == Target || !CanRemove || Uses.WriteCount(Target) != 1 || !Function.IsStable(Target) ||
-            !Function.IsStable(*Source) || !IsFinalValue(List, Index, *Source, Copy))
+            !Function.IsStable(*Source) || !IsFinalValue(Index, *Source, Copy))
             return false;
 
         const unsigned Expected = Uses.ReadCount(Target);
@@ -172,7 +206,7 @@ private:
         return true;
     }
 
-    bool IsFinalValue(StatementEditor &List, std::size_t Index, unsigned Source, const Symbol &Copy)
+    bool IsFinalValue(std::size_t Index, unsigned Source, const Symbol &Copy)
     {
         const auto &Variable = Program.Symbols[Source];
         const unsigned WriteCount = Uses.WriteCount(Source);
@@ -182,18 +216,14 @@ private:
         {
             if (Uses.CountsOf(Source).IsLoopVariable)
                 return true;
-            for (std::size_t Earlier = 0; Earlier < Index; ++Earlier)
-                if (HasTarget(List[Earlier], Source))
-                    return true;
+            if (Earlier->CountBefore(Index, Source).Direct > 0)
+                return true;
         }
 
         if (Variable.Owner != Function.Id || Copy.IsCaptured || Variable.IsCaptured)
             return false;
         const unsigned *Outer = OuterWrites.Find(Source);
-        unsigned Found = Outer ? *Outer : 0;
-        for (std::size_t Earlier = 0; Earlier < Index && Found < WriteCount; ++Earlier)
-            Found += CountWrites(List[Earlier], Source);
-        return Found == WriteCount;
+        return (Outer ? *Outer : 0) + Earlier->CountBefore(Index, Source).All == WriteCount;
     }
 
     bool MoveIntoLoopHeader(StatementEditor &List, std::size_t Index)
