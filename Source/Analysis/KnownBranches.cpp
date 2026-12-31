@@ -15,7 +15,7 @@ class BranchRemover
 {
 public:
     BranchRemover(const Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget)
-        : Proto(Proto), Blocks(Blocks), Budget(Budget), Values(Proto, Blocks, Budget, false)
+        : Proto(Proto), Blocks(Blocks), Budget(Budget), Values(Proto, Blocks, Budget)
     {
     }
 

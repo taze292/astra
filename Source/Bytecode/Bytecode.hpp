@@ -108,6 +108,7 @@ struct Prototype
     unsigned AddedUpvalues = 0;
 
     bool IsSimplified = false;
+    bool HasUnusualLayout = false;
 
     unsigned OpenEnd() const
     {

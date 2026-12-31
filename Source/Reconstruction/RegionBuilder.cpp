@@ -315,11 +315,17 @@ void RegionBuilder::BuildWhileLoop(Region &Current)
         throw StructureError("loop leaves its containing region");
 
     LoopEnd End = FindLoopEnd(Current, {Head, Finish - 1, false});
+    auto IsReached = [&](unsigned Node)
+    {
+        return Node >= Instructions.size() || Flow.IsReachable(Node);
+    };
     End.HasFinishCode &= LeadsTo(Head, Finish, End.FinishNode);
     AddCompletedSymbol(Current, End);
     LoopExits Exits;
-    Exits.Break = MakeExit(int(End.BreakPc));
-    Exits.NormalBreak = MakeExit(int(End.FinishPc));
+    if (IsReached(End.Node))
+        Exits.Break = MakeExit(int(End.BreakPc));
+    if (IsReached(End.FinishNode))
+        Exits.NormalBreak = MakeExit(int(End.FinishPc));
     Exits.Continue = MakeExit(HeadPc);
     Exits.CompletedSymbol = End.CompletedSymbol;
 

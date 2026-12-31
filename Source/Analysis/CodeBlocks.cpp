@@ -85,20 +85,23 @@ void SkipEmptyBlocks(std::vector<CodeBlock> &Blocks)
 
 namespace
 {
-std::vector<unsigned> CountSources(const EdgeList &Edges)
+std::vector<bool> FindReached(const EdgeList &Edges)
 {
-    std::vector<unsigned> Counts(Edges.size());
+    std::vector<bool> IsReached(Edges.size());
     std::vector<unsigned> Pending{0};
-    Counts[0] = 1;
+    IsReached[0] = true;
     while (!Pending.empty())
     {
         const unsigned Block = Pending.back();
         Pending.pop_back();
         for (unsigned Target : Edges[Block])
-            if (++Counts[Target] == 1)
+            if (!IsReached[Target])
+            {
+                IsReached[Target] = true;
                 Pending.push_back(Target);
+            }
     }
-    return Counts;
+    return IsReached;
 }
 
 bool EndsWithGenericPrepare(const Prototype &Proto, const CodeBlock &Block)
@@ -109,13 +112,18 @@ bool EndsWithGenericPrepare(const Prototype &Proto, const CodeBlock &Block)
 
 void PutBodiesBeforeTails(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, EdgeList &Edges)
 {
-    const auto SourceCounts = CountSources(Edges);
+    const auto IsReached = FindReached(Edges);
+    std::vector<bool> HasOtherSource(Blocks.size());
+    for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+        if (IsReached[Index] && !EndsWithGenericPrepare(Proto, Blocks[Index]))
+            for (unsigned Target : Edges[Index])
+                HasOtherSource[Target] = true;
     for (unsigned Index = 0; Index < Blocks.size(); ++Index)
     {
         const unsigned Tail = Blocks[Index].Target;
         if (!EndsWithGenericPrepare(Proto, Blocks[Index]))
             continue;
-        if (SourceCounts[Tail] > 1 && Blocks[Tail].Target != Tail)
+        if (HasOtherSource[Tail] && Blocks[Tail].Target != Tail)
             std::erase(Edges[Index], Tail);
         else
             std::erase(Edges[Tail], Blocks[Tail].Target);
@@ -147,5 +155,32 @@ EdgeList FindBlockEdges(const Prototype &Proto, const std::vector<CodeBlock> &Bl
     }
     PutBodiesBeforeTails(Proto, Blocks, Edges);
     return Edges;
+}
+
+// The jump that goes the other way
+
+Opcode OppositeJump(Opcode Op)
+{
+    switch (Op)
+    {
+    case Opcode::JumpIf:
+        return Opcode::JumpIfNot;
+    case Opcode::JumpIfNot:
+        return Opcode::JumpIf;
+    case Opcode::JumpIfEqual:
+        return Opcode::JumpIfNotEqual;
+    case Opcode::JumpIfNotEqual:
+        return Opcode::JumpIfEqual;
+    case Opcode::JumpIfLess:
+        return Opcode::JumpIfNotLess;
+    case Opcode::JumpIfNotLess:
+        return Opcode::JumpIfLess;
+    case Opcode::JumpIfLessEqual:
+        return Opcode::JumpIfNotLessEqual;
+    case Opcode::JumpIfNotLessEqual:
+        return Opcode::JumpIfLessEqual;
+    default:
+        return Op;
+    }
 }
 }

@@ -9,5 +9,5 @@ bool IsComplete(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, co
 
 void WriteCodeLayout(Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget, bool KeepsOrder = false);
 
-void RestoreCodeLayout(Chunk &Parsed, std::size_t MaxWork);
+void RestoreCodeLayout(Chunk &Parsed, std::size_t MaxWork, bool Simplifies);
 }

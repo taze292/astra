@@ -212,7 +212,8 @@ Upvalue ClosureTranslator::CaptureCopy(const std::string &Source, Upvalue Captur
 
 bool ClosureTranslator::IsNewEachRound(unsigned SymbolId, unsigned Register) const
 {
-    if (WriteCounts.at(SymbolId) != 1 || Function.UsesSafeCaptures)
+    auto Count = WriteCounts.find(SymbolId);
+    if (Count == WriteCounts.end() || Count->second != 1 || Function.UsesSafeCaptures)
         return false;
     auto Writer = LastWriters.find(SymbolId);
     if (Writer == LastWriters.end())

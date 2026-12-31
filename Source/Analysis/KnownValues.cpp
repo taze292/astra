@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <cstring>
 
 namespace Astra
 {
@@ -14,68 +13,28 @@ namespace
 using Content = KnownValue::Content;
 
 constexpr unsigned GroupSize = 64;
+constexpr unsigned MaxCopySteps = 8;
 
-KnownValue ValueOf(const Constant &Value)
+bool IsPlain(const KnownValue &Value)
 {
-    switch (Value.Kind)
-    {
-    case ConstantKind::Nil:
-        return {Content::Nil};
-    case ConstantKind::Boolean:
-        return {Content::Boolean, Value.Index ? 1.0 : 0.0};
-    case ConstantKind::Number:
-        return {Content::Number, Value.Number};
-    case ConstantKind::String:
-        return KnownValue(Value.Text);
-    default:
-        return {Content::Unknown};
-    }
+    return Value.IsNumber() || Value.IsText();
 }
 
-KnownValue Calculate(Opcode Op, const KnownValue &Left, const KnownValue &Right)
+bool IsTableAccess(Opcode Op)
 {
-    if (Left.Kind != Content::Number || Right.Kind != Content::Number)
-        return {Content::Unknown};
-    const double A = Left.Number;
-    const double B = Right.Number;
-    switch (Op)
-    {
-    case Opcode::Add:
-    case Opcode::AddConstant:
-        return {Content::Number, A + B};
-    case Opcode::Subtract:
-    case Opcode::SubtractConstant:
-    case Opcode::ConstantSubtract:
-        return {Content::Number, A - B};
-    case Opcode::Multiply:
-    case Opcode::MultiplyConstant:
-        return {Content::Number, A * B};
-    case Opcode::Modulo:
-    case Opcode::ModuloConstant:
-        return {Content::Number, A - std::floor(A / B) * B};
-    case Opcode::Divide:
-    case Opcode::DivideConstant:
-    case Opcode::ConstantDivide:
-        return B == 0 ? KnownValue{Content::Unknown} : KnownValue{Content::Number, A / B};
-    case Opcode::FloorDivide:
-    case Opcode::FloorDivideConstant:
-        return B == 0 ? KnownValue{Content::Unknown} : KnownValue{Content::Number, std::floor(A / B)};
-    default:
-        return {Content::Unknown};
-    }
-}
+    return Op == Opcode::GetTable || Op == Opcode::GetTableString || Op == Opcode::GetTableNumber;
 }
 
-bool KnownValue::operator==(const KnownValue &Other) const
+bool IsTableChange(Opcode Op)
 {
-    static_assert(sizeof(KnownValue) == 2 * sizeof(std::uint64_t));
-    return std::memcmp(this, &Other, sizeof(KnownValue)) == 0 || IsEqualTo(Other) ||
-           (Kind == Content::Number && Other.Kind == Content::Number && std::isnan(Number) && std::isnan(Other.Number));
+    return Op == Opcode::SetTable || Op == Opcode::SetTableString || Op == Opcode::SetTableNumber;
 }
 
-bool KnownValue::IsEqualTo(const KnownValue &Other) const
+bool IsSafeKey(const KnownValue &Key)
 {
-    return Kind == Other.Kind && (Kind == Content::String ? *Text == *Other.Text : Number == Other.Number);
+    return Key.IsText() || Key.Kind == Content::Boolean || Key.Kind == Content::AnyBoolean ||
+           (Key.Kind == Content::Number && !std::isnan(Key.Number));
+}
 }
 
 // Blocks to visit, the first one first
@@ -138,6 +97,8 @@ bool IsNumberCalculation(const Instruction &Instr)
     case Opcode::Subtract:
     case Opcode::Multiply:
     case Opcode::Modulo:
+    case Opcode::Power:
+    case Opcode::PowerConstant:
     case Opcode::AddConstant:
     case Opcode::SubtractConstant:
     case Opcode::MultiplyConstant:
@@ -166,10 +127,10 @@ bool IsAlwaysTrue(const Prototype &Proto, const CodeBlock &Block)
 
 // Finding them in the whole function
 
-KnownValues::KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget,
-                         bool IsThorough)
+KnownValues::KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget)
     : Proto(Proto), Blocks(Blocks), Budget(Budget), Registers(Proto.StackSize),
-      RegisterGroups((Registers + GroupSize - 1) / GroupSize), IsThorough(IsThorough)
+      RegisterGroups((Registers + GroupSize - 1) / GroupSize),
+      TracksTests(Proto.HasUnusualLayout)
 {
     for (const auto &Instr : Proto.Instructions)
         for (const auto &Taken : Instr.Captures)
@@ -209,13 +170,51 @@ void KnownValues::Run(unsigned Block, ValueList &Values) const
         Execute(Proto.Instructions[Node], Values);
 }
 
+// Normal code keeps tests that only the type of a value decides
+
+KnownValue KnownValues::Keep(const KnownValue &Value) const
+{
+    const bool IsHint = Value.Kind == Content::Truthy || Value.Kind == Content::Falsy || Value.Kind == Content::Function ||
+                        Value.Kind == Content::Table;
+    return IsHint && !TracksTests ? KnownValue{Content::Unknown} : Value;
+}
+
+// What a test tells about the values
+
 bool KnownValues::CanLearn(unsigned Block) const
 {
     const auto &Current = Blocks[Block];
-    if (!IsThorough || Current.IsEmpty() || Current.Target == CodeBlock::None)
+    if (Current.IsEmpty() || Current.Target == CodeBlock::None)
         return false;
     const Opcode Op = Proto.Instructions[Current.End - 1].Op;
-    return Op == Opcode::JumpCompareNumber || Op == Opcode::JumpIfEqual || Op == Opcode::JumpIfNotEqual;
+    return Op == Opcode::JumpCompareNumber || Op == Opcode::JumpIfEqual || Op == Opcode::JumpIfNotEqual ||
+           (TracksTests && HasPureTest(Op));
+}
+
+void KnownValues::LearnValue(unsigned Block, unsigned Register, const KnownValue &Value, ValueList &Values) const
+{
+    if (Value.IsOwnTable())
+        return;
+    RegisterSet Changed;
+    const unsigned First = Blocks[Block].First;
+    const unsigned Test = Blocks[Block].End - 1;
+    for (unsigned Node = Test; Node > First && Test - Node < MaxCopySteps; --Node)
+    {
+        const auto &Instr = Proto.Instructions[Node - 1];
+        const auto Written = WrittenRegisters(Instr, Proto);
+        if (std::ranges::find(Written, Register) == Written.end())
+        {
+            for (unsigned Other : Written)
+                if (Other < Changed.size())
+                    Changed.set(Other);
+            continue;
+        }
+        if (Instr.Op == Opcode::Move && !Changed.test(Instr.B) && !Captured[Instr.B])
+            Values[Instr.B] = Value;
+        break;
+    }
+    if (!Captured[Register])
+        Values[Register] = Value;
 }
 
 void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
@@ -223,18 +222,42 @@ void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
     if (!CanLearn(Block))
         return;
     const auto &Test = Proto.Instructions[Blocks[Block].End - 1];
-    const bool IsInverted = (Test.Aux >> 31) != 0;
-    if (Test.Op == Opcode::JumpCompareNumber && IsTaken != IsInverted && !Captured[Test.A])
-        Values[Test.A] = ValueOf(Proto.Constants[Test.Aux & 0xffffff]);
-    if ((Test.Op == Opcode::JumpIfEqual && IsTaken) || (Test.Op == Opcode::JumpIfNotEqual && !IsTaken))
+    const bool IsEqual = IsTaken != ((Test.Aux >> 31) != 0);
+    const KnownValue Left = Values[Test.A];
+    switch (Test.Op)
     {
-        const KnownValue Left = Values[Test.A];
-        const KnownValue Right = Values[Test.Aux];
-        if (Right.Kind == Content::Number && !Captured[Test.A])
-            Values[Test.A] = Right;
-        else if (Left.Kind == Content::Number && !Captured[Test.Aux])
-            Values[Test.Aux] = Left;
+    case Opcode::JumpIf:
+    case Opcode::JumpIfNot:
+        return LearnValue(Block, Test.A, Left.AfterTest(IsTaken == (Test.Op == Opcode::JumpIf)), Values);
+    case Opcode::JumpCompareNil:
+        if (IsEqual)
+            LearnValue(Block, Test.A, {Content::Nil}, Values);
+        else if (Left.Kind == Content::Falsy)
+            LearnValue(Block, Test.A, KnownValue::FromBoolean(false), Values);
+        return;
+    case Opcode::JumpCompareBoolean:
+        if (IsEqual)
+            LearnValue(Block, Test.A, KnownValue::FromBoolean((Test.Aux & 1) != 0), Values);
+        return;
+    case Opcode::JumpCompareNumber:
+    case Opcode::JumpCompareString:
+        if (IsEqual)
+            LearnValue(Block, Test.A, KnownValue::FromConstant(Proto.Constants[Test.Aux & 0xffffff]), Values);
+        return;
+    default:
+        break;
     }
+    if (IsTaken != (Test.Op == Opcode::JumpIfEqual))
+        return;
+    const KnownValue Right = Values[Test.Aux];
+    auto IsUseful = [&](const KnownValue &Value)
+    {
+        return Value.Kind == Content::Number || (TracksTests && Value.IsKnown());
+    };
+    if (IsUseful(Right))
+        LearnValue(Block, Test.A, Right, Values);
+    else if (IsUseful(Left))
+        LearnValue(Block, Test.Aux, Left, Values);
 }
 
 void KnownValues::Reach(unsigned Block, const ValueList &Values)
@@ -259,10 +282,12 @@ void KnownValues::Reach(unsigned Block, const ValueList &Values)
         {
             const unsigned Bit = unsigned(std::countr_zero(Rest));
             const unsigned Register = Group * GroupSize + Bit;
-            if (Start[Register] == Values[Register])
+            const KnownValue Joined = Keep(Join(Start[Register], Values[Register]));
+            if (Start[Register] == Joined)
                 continue;
-            Start[Register] = Content::Unknown;
-            Groups[Group] &= ~(std::uint64_t(1) << Bit);
+            Start[Register] = Joined;
+            if (Joined.Kind == Content::Unknown)
+                Groups[Group] &= ~(std::uint64_t(1) << Bit);
             HasChanged = true;
         }
     if (HasChanged)
@@ -289,71 +314,136 @@ void KnownValues::Visit(unsigned Block)
         Follow(Current.Next, false);
 }
 
-// What instructions and tests do with them
+// Tables that only one register holds
 
-void KnownValues::Execute(const Instruction &Instr, ValueList &Values) const
+void KnownValues::Share(unsigned Register, ValueList &Values)
 {
-    KnownValue Result{Content::Unknown};
+    if (Register < Values.size() && Values[Register].IsOwnTable())
+        Values[Register] = {Content::Table};
+}
+
+void KnownValues::ShareRead(const Instruction &Instr, ValueList &Values) const
+{
+    if (!HasPureTest(Instr.Op) && Instr.Op != Opcode::CloseUpvalues)
+        ForEachReadRegister(Instr, Registers, [&](unsigned Register) { Share(Register, Values); });
+}
+
+// What instructions and tests do with the values
+
+KnownValue KnownValues::ChooseValue(const Instruction &Instr, const KnownValue &Left, const KnownValue &Right) const
+{
+    const bool IsAnd = Instr.Op == Opcode::And || Instr.Op == Opcode::AndConstant;
+    const auto Truth = Left.Truth();
+    if (Truth)
+        return *Truth == IsAnd ? Right : Left;
+    return Keep(Join(Left.AfterTest(!IsAnd), Right));
+}
+
+KnownValue KnownValues::FindValue(const Instruction &Instr, ValueList &Values) const
+{
+    auto ConstantAt = [&](unsigned Index)
+    {
+        return KnownValue::FromConstant(Proto.Constants[Index]);
+    };
     switch (Instr.Op)
     {
     case Opcode::LoadNil:
-        Result = {Content::Nil};
-        break;
+        return {Content::Nil};
     case Opcode::LoadBoolean:
-        Result = {Content::Boolean, Instr.B ? 1.0 : 0.0};
-        break;
+        return KnownValue::FromBoolean(Instr.B != 0);
     case Opcode::LoadNumber:
-        Result = {Content::Number, double(Instr.D)};
-        break;
+        return {Content::Number, double(Instr.D)};
     case Opcode::LoadConstant:
-        Result = ValueOf(Proto.Constants[unsigned(Instr.D)]);
-        break;
+        return ConstantAt(unsigned(Instr.D));
     case Opcode::LoadConstantExtended:
-        Result = ValueOf(Proto.Constants[Instr.Aux]);
-        break;
+        return ConstantAt(Instr.Aux);
     case Opcode::Move:
-        Result = Values[Instr.B];
-        break;
+        Share(Instr.B, Values);
+        return Values[Instr.B];
     case Opcode::Not:
-        if (Values[Instr.B].IsKnown())
-            Result = {Content::Boolean, Values[Instr.B].IsTrue() ? 0.0 : 1.0};
-        break;
+        if (const auto Truth = Values[Instr.B].Truth())
+            return KnownValue::FromBoolean(!*Truth);
+        return {Content::AnyBoolean};
     case Opcode::Add:
     case Opcode::Subtract:
     case Opcode::Multiply:
     case Opcode::Modulo:
-        Result = Calculate(Instr.Op, Values[Instr.B], Values[Instr.C]);
-        break;
+    case Opcode::Divide:
+    case Opcode::FloorDivide:
+    case Opcode::Power:
+        ShareRead(Instr, Values);
+        return Calculate(Instr.Op, Values[Instr.B], Values[Instr.C]);
     case Opcode::AddConstant:
     case Opcode::SubtractConstant:
     case Opcode::MultiplyConstant:
     case Opcode::ModuloConstant:
-        Result = Calculate(Instr.Op, Values[Instr.B], ValueOf(Proto.Constants[Instr.C]));
-        break;
-    case Opcode::ConstantSubtract:
-        Result = Calculate(Instr.Op, ValueOf(Proto.Constants[Instr.B]), Values[Instr.C]);
-        break;
-    case Opcode::Divide:
-    case Opcode::FloorDivide:
-        if (IsThorough)
-            Result = Calculate(Instr.Op, Values[Instr.B], Values[Instr.C]);
-        break;
     case Opcode::DivideConstant:
     case Opcode::FloorDivideConstant:
-        if (IsThorough)
-            Result = Calculate(Instr.Op, Values[Instr.B], ValueOf(Proto.Constants[Instr.C]));
-        break;
+    case Opcode::PowerConstant:
+        ShareRead(Instr, Values);
+        return Calculate(Instr.Op, Values[Instr.B], ConstantAt(Instr.C));
+    case Opcode::ConstantSubtract:
     case Opcode::ConstantDivide:
-        if (IsThorough)
-            Result = Calculate(Instr.Op, ValueOf(Proto.Constants[Instr.B]), Values[Instr.C]);
-        break;
+        ShareRead(Instr, Values);
+        return Calculate(Instr.Op, ConstantAt(Instr.B), Values[Instr.C]);
     case Opcode::Negate:
-        if (IsThorough && Values[Instr.B].Kind == Content::Number)
-            Result = {Content::Number, -Values[Instr.B].Number};
-        break;
+        ShareRead(Instr, Values);
+        if (Values[Instr.B].Kind == Content::Number)
+            return {Content::Number, -Values[Instr.B].Number};
+        return {Values[Instr.B].IsNumber() ? Content::AnyNumber : Content::Unknown};
+    case Opcode::Length:
+        if (Values[Instr.B].Kind == Content::EmptyTable)
+            return {Content::Number, 0};
+        if (Values[Instr.B].Kind == Content::String)
+            return {Content::Number, double(Values[Instr.B].Text->size())};
+        return {Values[Instr.B].IsOwnTable() || Values[Instr.B].IsText() ? Content::AnyNumber : Content::Unknown};
+    case Opcode::Concat:
+        ShareRead(Instr, Values);
+        return {CanSkip(Instr, Values) ? Content::AnyString : Content::Unknown};
+    case Opcode::And:
+    case Opcode::Or:
+        ShareRead(Instr, Values);
+        return ChooseValue(Instr, Values[Instr.B], Values[Instr.C]);
+    case Opcode::AndConstant:
+    case Opcode::OrConstant:
+        ShareRead(Instr, Values);
+        return ChooseValue(Instr, Values[Instr.B], ConstantAt(Instr.C));
+    case Opcode::NewTable:
+        return {Content::EmptyTable};
+    case Opcode::DuplicateTable:
+        return {Content::OwnTable};
+    case Opcode::NewClosure:
+    case Opcode::DuplicateClosure:
+        ShareRead(Instr, Values);
+        return Keep({Content::Function});
+    case Opcode::GetTable:
+    case Opcode::GetTableString:
+    case Opcode::GetTableNumber:
+        if (Values[Instr.B].Kind == Content::EmptyTable)
+            return {Content::Nil};
+        if (!Values[Instr.B].IsOwnTable())
+            ShareRead(Instr, Values);
+        return {Content::Unknown};
+    case Opcode::NumericForPrepare:
+    case Opcode::NumericForLoop:
+        return {Content::AnyNumber};
     default:
         break;
     }
+
+    const unsigned Table = IsTableChange(Instr.Op) ? Instr.B : Instr.A;
+    const bool ChangesOwnTable =
+        (IsTableChange(Instr.Op) || Instr.Op == Opcode::SetList) && Table < Registers && Values[Table].IsOwnTable();
+    ShareRead(Instr, Values);
+    if (ChangesOwnTable && !(IsTableChange(Instr.Op) && Instr.A == Table) &&
+        !(Instr.Op == Opcode::SetTable && Instr.C == Table))
+        Values[Table] = {Content::OwnTable};
+    return {Content::Unknown};
+}
+
+void KnownValues::Execute(const Instruction &Instr, ValueList &Values) const
+{
+    const KnownValue Result = FindValue(Instr, Values);
     for (unsigned Register : WrittenRegisters(Instr, Proto))
         if (Register < Registers)
             Values[Register] = Captured[Register] ? KnownValue{Content::Unknown} : Result;
@@ -361,9 +451,36 @@ void KnownValues::Execute(const Instruction &Instr, ValueList &Values) const
 
 bool KnownValues::CanSkip(const Instruction &Instr, const ValueList &Values) const
 {
+    auto ReadsOnly = [&](auto IsSafe)
+    {
+        return std::ranges::all_of(ReadRegisters(Instr, Proto),
+                                   [&](unsigned Register) { return IsSafe(Values[Register]); });
+    };
+    switch (Instr.Op)
+    {
+    case Opcode::And:
+    case Opcode::Or:
+    case Opcode::AndConstant:
+    case Opcode::OrConstant:
+    case Opcode::NewTable:
+    case Opcode::DuplicateTable:
+    case Opcode::GetUpvalue:
+        return true;
+    case Opcode::Concat:
+        return ReadsOnly(IsPlain);
+    case Opcode::Length:
+        return Values[Instr.B].IsOwnTable() || Values[Instr.B].IsText();
+    case Opcode::SetTable:
+        return Values[Instr.B].IsOwnTable() && IsSafeKey(Values[Instr.C]);
+    case Opcode::SetList:
+        return Instr.C != 0 && Values[Instr.A].IsOwnTable();
+    default:
+        break;
+    }
+    if (IsTableAccess(Instr.Op) || IsTableChange(Instr.Op))
+        return Values[Instr.B].IsOwnTable();
     return IsPureCalculation(Instr) ||
-           (IsNumberCalculation(Instr) && std::ranges::all_of(ReadRegisters(Instr, Proto), [&](unsigned Register)
-                                                              { return Values[Register].Kind == Content::Number; }));
+           (IsNumberCalculation(Instr) && ReadsOnly([](const KnownValue &Value) { return Value.IsNumber(); }));
 }
 
 std::optional<bool> KnownValues::FindResult(unsigned Block, const ValueList &Values) const
@@ -372,47 +489,56 @@ std::optional<bool> KnownValues::FindResult(unsigned Block, const ValueList &Val
     if (Current.IsEmpty() || Current.Target == CodeBlock::None)
         return std::nullopt;
     const auto &Instr = Proto.Instructions[Current.End - 1];
-    if (!IsConditionalJump(Instr.Op) || !Values[Instr.A].IsKnown())
+    if (!IsConditionalJump(Instr.Op))
         return std::nullopt;
 
     const auto &Left = Values[Instr.A];
-    const bool IsInverted = (Instr.Aux >> 31) != 0;
+    const bool ComparesRegisters = Instr.Op >= Opcode::JumpIfEqual && Instr.Op <= Opcode::JumpIfNotLess;
+    if (!TracksTests && !(Left.IsKnown() && (!ComparesRegisters || Values[Instr.Aux].IsKnown())))
+        return std::nullopt;
+
+    std::optional<bool> Result;
+    bool IsOpposite = false;
     switch (Instr.Op)
     {
     case Opcode::JumpIf:
-        return Left.IsTrue();
     case Opcode::JumpIfNot:
-        return !Left.IsTrue();
+        Result = Left.Truth();
+        IsOpposite = Instr.Op == Opcode::JumpIfNot;
+        break;
     case Opcode::JumpCompareNil:
-        return (Left.Kind == Content::Nil) != IsInverted;
+        Result = AreEqual(Left, {Content::Nil});
+        IsOpposite = (Instr.Aux >> 31) != 0;
+        break;
     case Opcode::JumpCompareBoolean:
-        return Left.IsEqualTo({Content::Boolean, (Instr.Aux & 1) ? 1.0 : 0.0}) != IsInverted;
+        Result = AreEqual(Left, KnownValue::FromBoolean((Instr.Aux & 1) != 0));
+        IsOpposite = (Instr.Aux >> 31) != 0;
+        break;
     case Opcode::JumpCompareNumber:
     case Opcode::JumpCompareString:
-        return Left.IsEqualTo(ValueOf(Proto.Constants[Instr.Aux & 0xffffff])) != IsInverted;
+        Result = AreEqual(Left, KnownValue::FromConstant(Proto.Constants[Instr.Aux & 0xffffff]));
+        IsOpposite = (Instr.Aux >> 31) != 0;
+        break;
+    case Opcode::JumpIfEqual:
+    case Opcode::JumpIfNotEqual:
+        Result = AreEqual(Left, Values[Instr.Aux]);
+        IsOpposite = Instr.Op == Opcode::JumpIfNotEqual;
+        break;
+    case Opcode::JumpIfLess:
+    case Opcode::JumpIfNotLess:
+        Result = IsLess(Left, Values[Instr.Aux], false);
+        IsOpposite = Instr.Op == Opcode::JumpIfNotLess;
+        break;
+    case Opcode::JumpIfLessEqual:
+    case Opcode::JumpIfNotLessEqual:
+        Result = IsLess(Left, Values[Instr.Aux], true);
+        IsOpposite = Instr.Op == Opcode::JumpIfNotLessEqual;
+        break;
     default:
         break;
     }
-
-    const auto &Right = Values[Instr.Aux];
-    if (!Right.IsKnown())
-        return std::nullopt;
-    if (Instr.Op == Opcode::JumpIfEqual || Instr.Op == Opcode::JumpIfNotEqual)
-        return Left.IsEqualTo(Right) == (Instr.Op == Opcode::JumpIfEqual);
-    if (Left.Kind != Content::Number || Right.Kind != Content::Number)
-        return std::nullopt;
-    switch (Instr.Op)
-    {
-    case Opcode::JumpIfLess:
-        return Left.Number < Right.Number;
-    case Opcode::JumpIfNotLess:
-        return !(Left.Number < Right.Number);
-    case Opcode::JumpIfLessEqual:
-        return Left.Number <= Right.Number;
-    case Opcode::JumpIfNotLessEqual:
-        return !(Left.Number <= Right.Number);
-    default:
-        return std::nullopt;
-    }
+    if (Result)
+        *Result = *Result != IsOpposite;
+    return Result;
 }
 }

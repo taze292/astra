@@ -119,6 +119,22 @@ std::vector<unsigned> BlockOrder::FindTargets(const Group &Current, unsigned Reg
     return Early;
 }
 
+// A cycle with several entries can lose some of its nodes to an earlier one
+
+void BlockOrder::KeepNodesOnce(std::vector<Group> &Groups)
+{
+    for (unsigned Index = 0; Index < Groups.size(); ++Index)
+    {
+        auto &Region = Groups[Index].Region;
+        std::erase_if(Region.Nodes, [&](unsigned Node) { return GroupOf[Node] != Index; });
+        if (GroupOf[Region.Header] == Index)
+            continue;
+        for (unsigned Node : Region.Nodes)
+            GroupOf[Node] = None;
+        Region.Nodes.clear();
+    }
+}
+
 void BlockOrder::Arrange(const GraphRegion &Region, unsigned Level)
 {
     const unsigned Id = ++LastRegion;
@@ -142,6 +158,7 @@ void BlockOrder::Arrange(const GraphRegion &Region, unsigned Level)
             AddLeavingParts(Added.Region, Id);
             Groups.push_back(std::move(Added));
         }
+    KeepNodesOnce(Groups);
     for (unsigned Node : Region.Nodes)
         if (GroupOf[Node] == None)
         {

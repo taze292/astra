@@ -3,6 +3,8 @@
 #include "ByteReader.hpp"
 #include "Bytecode.hpp"
 
+#include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
@@ -32,10 +34,9 @@ bool RandomNumbers::Chance(unsigned Percent)
 
 namespace
 {
-std::uint32_t PlainJump()
-{
-    return std::uint32_t(Opcode::Jump);
-}
+using Words = std::vector<std::uint32_t>;
+
+constexpr unsigned None = ~0u;
 
 std::string VarInt(std::size_t Value)
 {
@@ -49,166 +50,558 @@ std::string VarInt(std::size_t Value)
     return Bytes;
 }
 
-// Moving the blocks of one function
+std::uint32_t Word(Opcode Op, unsigned A, unsigned B = 0, unsigned C = 0)
+{
+    return std::uint32_t(Op) | (A << 8) | (B << 16) | (C << 24);
+}
+
+std::uint32_t WordWithNumber(Opcode Op, unsigned A, int D)
+{
+    return std::uint32_t(Op) | (A << 8) | (std::uint32_t(D) << 16);
+}
+
+void Append(Words &List, const Words &Added)
+{
+    List.insert(List.end(), Added.begin(), Added.end());
+}
+
+// Jumps with their opposite
+
+Opcode OppositeJump(Opcode Op)
+{
+    const std::pair<Opcode, Opcode> Pairs[] = {
+        {Opcode::JumpIf, Opcode::JumpIfNot},
+        {Opcode::JumpIfEqual, Opcode::JumpIfNotEqual},
+        {Opcode::JumpIfLess, Opcode::JumpIfNotLess},
+        {Opcode::JumpIfLessEqual, Opcode::JumpIfNotLessEqual},
+    };
+    for (auto [First, Second] : Pairs)
+    {
+        if (Op == First)
+            return Second;
+        if (Op == Second)
+            return First;
+    }
+    return Op;
+}
+
+bool ComparesWithConstant(Opcode Op)
+{
+    return Op >= Opcode::JumpCompareNil && Op <= Opcode::JumpCompareString;
+}
+
+Words OppositeTest(Words Test)
+{
+    const auto Op = Opcode(Test[0] & 255);
+    if (ComparesWithConstant(Op))
+        Test[1] ^= 1u << 31;
+    else
+        Test[0] = (Test[0] & ~255u) | std::uint32_t(OppositeJump(Op));
+    return Test;
+}
+
+// One function as a graph of blocks
+
+struct Block
+{
+    Words Code;
+    Words Test;
+    unsigned Target = None;
+    unsigned Next = None;
+    bool IsAdded = false;
+
+    bool IsBranch() const
+    {
+        return !Test.empty() && IsConditionalJump(Opcode(Test[0] & 255));
+    }
+
+    bool IsLoopTail() const
+    {
+        return !Test.empty() && (Opcode(Test[0] & 255) == Opcode::NumericForLoop ||
+                                 Opcode(Test[0] & 255) == Opcode::GenericForLoop);
+    }
+
+    bool HasFixedTarget() const
+    {
+        return !Test.empty() && IsGenericForPrepare(Opcode(Test[0] & 255));
+    }
+};
 
 class FunctionScrambler
 {
 public:
     FunctionScrambler(const Prototype &Proto, RandomNumbers &Random, const ScrambleSettings &Settings)
-        : Proto(Proto), Random(Random), Settings(Settings)
+        : Proto(Proto), Random(Random), Settings(Settings), Scratch(Proto.StackSize)
     {
     }
 
-    std::vector<std::uint32_t> Run()
+    static constexpr unsigned ScratchRegisters = 3;
+
+    Words Run()
     {
-        SplitBlocks();
+        ReadBlocks();
+        CopyBlocks();
+        AddUnusedValues();
+        InvertTests();
+        RepeatTests();
+        AddDeadJumps();
+        AddExtraJumps();
+        AddUnreachableBlocks();
         ChooseOrder();
-        for (unsigned Block : Order)
-            WriteBlock(Block);
-        for (auto [Pc, Block] : Jumps)
-            SetJump(Pc, Starts[Block]);
-        return Code;
+        return WriteBlocks();
     }
 
 private:
     const Prototype &Proto;
     RandomNumbers &Random;
     const ScrambleSettings &Settings;
+    const unsigned Scratch;
 
-    std::vector<unsigned> BlockAt;
-    std::vector<unsigned> FirstNodes;
+    std::vector<Block> Blocks;
     std::vector<unsigned> Order;
-    std::vector<unsigned> Starts;
-    std::vector<std::uint32_t> Code;
-    std::vector<std::pair<unsigned, unsigned>> Jumps;
 
-    void SplitBlocks()
+    // Reading the original code
+
+    std::vector<bool> FindInseparable() const
     {
         const auto &Instructions = Proto.Instructions;
-        std::vector<bool> StartsBlock(Instructions.size() + 1);
-        StartsBlock[0] = true;
+        std::vector<bool> IsInseparable(Instructions.size() + 1);
+        bool IsOpen = false;
+        unsigned FastCallEnd = 0;
         for (unsigned Node = 0; Node < Instructions.size(); ++Node)
         {
             const auto &Instr = Instructions[Node];
-            if (Instr.JumpTarget() >= 0)
-                StartsBlock[unsigned(Proto.InstructionAt(unsigned(Instr.JumpTarget())))] = true;
-            if (Instr.JumpTarget() >= 0 || Instr.Op == Opcode::Return)
-                StartsBlock[Node + 1] = true;
+            IsInseparable[Node] = IsInseparable[Node] || IsOpen || Instr.Pc < FastCallEnd;
+            const bool HasOpenArguments =
+                ((IsCall(Instr.Op) || Instr.Op == Opcode::Return) && Instr.B == 0) ||
+                (Instr.Op == Opcode::SetList && Instr.C == 0);
+            const bool HasOpenResults =
+                (IsCall(Instr.Op) && Instr.C == 0) || (Instr.Op == Opcode::GetVarargs && Instr.B == 0);
+            IsOpen = HasOpenResults || (IsOpen && !HasOpenArguments);
+            if (IsFastCall(Instr.Op))
+                FastCallEnd = Instr.Pc + Instr.C + 3;
+            if (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata || Instr.Op == Opcode::PrepareVarargs)
+                IsInseparable[Node + 1] = true;
         }
+        return IsInseparable;
+    }
+
+    void ReadBlocks()
+    {
+        const auto &Instructions = Proto.Instructions;
+        const auto IsInseparable = FindInseparable();
+        std::vector<bool> StartsBlock(Instructions.size() + 1);
+        StartsBlock[0] = true;
+        auto TargetNode = [&](const Instruction &Instr)
+        {
+            return unsigned(Proto.InstructionAt(unsigned(Instr.JumpTarget())));
+        };
         for (unsigned Node = 0; Node < Instructions.size(); ++Node)
         {
-            if (StartsBlock[Node])
-                FirstNodes.push_back(Node);
-            BlockAt.push_back(unsigned(FirstNodes.size()) - 1);
+            const auto &Instr = Instructions[Node];
+            if (Instr.Op == Opcode::ComparePrototype)
+                throw std::runtime_error("This function cannot be scrambled");
+            if (Instr.JumpTarget() >= 0)
+                StartsBlock[TargetNode(Instr)] = true;
+            if (Instr.JumpTarget() >= 0 || Instr.Op == Opcode::Return)
+                StartsBlock[Node + 1] = true;
+            if (Node > 0 && !IsInseparable[Node] && Settings.SplitBlocks && Random.Chance(Settings.SplitBlocks))
+                StartsBlock[Node] = true;
         }
-        Starts.resize(FirstNodes.size());
+
+        std::vector<unsigned> BlockAt;
+        unsigned Count = 0;
+        for (unsigned Node = 0; Node < Instructions.size(); ++Node)
+        {
+            Count += StartsBlock[Node];
+            BlockAt.push_back(Count - 1);
+        }
+        Blocks.resize(Count);
+        for (unsigned Node = 0; Node < Instructions.size(); ++Node)
+        {
+            const auto &Instr = Instructions[Node];
+            auto &Current = Blocks[BlockAt[Node]];
+            Words Text(Proto.Code.begin() + Instr.Pc, Proto.Code.begin() + Instr.NextPc);
+            const unsigned Target = Instr.JumpTarget() < 0 ? None : BlockAt[TargetNode(Instr)];
+            if (IsJump(Instr.Op))
+                Current.Next = Target;
+            else if (Instr.Op == Opcode::LoadBoolean && Instr.C)
+            {
+                Text[0] &= 0xffffffu;
+                Append(Current.Code, Text);
+                Current.Next = Target;
+            }
+            else if (Target != None)
+            {
+                Current.Test = std::move(Text);
+                Current.Target = Target;
+                if (!Current.HasFixedTarget())
+                    Current.Next = BlockAt[Node + 1];
+            }
+            else
+            {
+                Append(Current.Code, Text);
+                if (Instr.Op != Opcode::Return && StartsBlock[Node + 1])
+                    Current.Next = BlockAt[Node + 1];
+            }
+        }
     }
+
+    // Copying blocks, which gives loops a second entry when the copy is only used by some of the jumps
+
+    void CopyBlocks()
+    {
+        const auto Count = unsigned(Blocks.size());
+        for (unsigned Index = 1; Index < Count; ++Index)
+        {
+            const bool IsLoop = Blocks[Index].IsLoopTail() || Blocks[Index].HasFixedTarget() ||
+                                (!Blocks[Index].Test.empty() && !Blocks[Index].IsBranch());
+            const unsigned Percent = IsLoop ? Settings.CopiedLoopTests : Settings.CopiedBlocks;
+            if (!Percent || !Random.Chance(Percent))
+                continue;
+            const auto Copy = unsigned(Blocks.size());
+            bool IsUsed = false;
+            for (auto &Other : Blocks)
+                for (auto Slot : {&Block::Target, &Block::Next})
+                    if (Other.*Slot == Index && Random.Chance(50))
+                    {
+                        Other.*Slot = Copy;
+                        IsUsed = true;
+                    }
+            if (IsUsed)
+                Blocks.push_back(Block(Blocks[Index]));
+        }
+    }
+
+    // Values that nothing uses
+
+    int Marker(unsigned First)
+    {
+        return int(First + Random.Below(AddedNumbers::Count));
+    }
+
+    Words LoadMarker(unsigned Register, unsigned First)
+    {
+        return {WordWithNumber(Opcode::LoadNumber, Register, Marker(First))};
+    }
+
+    Words MakeUnusedValue()
+    {
+        const unsigned First = Scratch;
+        const unsigned Second = Scratch + 1;
+        Words Code = LoadMarker(First, AddedNumbers::UnusedValue);
+        switch (Random.Below(8))
+        {
+        case 0:
+            break;
+        case 1:
+            Append(Code, LoadMarker(Second, AddedNumbers::UnusedValue));
+            Code.push_back(Word(Opcode::Multiply, First, First, Second));
+            Code.push_back(Word(Opcode::Subtract, First, First, Second));
+            break;
+        case 2:
+            Append(Code, LoadMarker(Second, AddedNumbers::UnusedValue));
+            Code.push_back(Word(Opcode::Concat, First, First, Second));
+            break;
+        case 3:
+            Code.push_back(Word(Opcode::Power, First, First, First));
+            Code.push_back(Word(Opcode::Negate, Second, First));
+            break;
+        case 4:
+            Append(Code, {Word(Opcode::NewTable, Second), 0});
+            Code.push_back(Word(Opcode::SetTableNumber, First, Second, 0));
+            Code.push_back(Word(Opcode::Length, Second, Second));
+            break;
+        case 5:
+            Append(Code, {Word(Opcode::NewTable, Second), 0});
+            Code.push_back(Word(Opcode::GetTable, First, Second, First));
+            break;
+        case 6:
+            Code.push_back(Word(Opcode::Not, Second, First));
+            Code.push_back(Word(Opcode::And, First, First, Second));
+            break;
+        default:
+            Code.push_back(Word(Opcode::Divide, Second, First, First));
+            Code.push_back(Word(Opcode::FloorDivide, Second, Second, First));
+            Code.push_back(Word(Opcode::Modulo, Second, Second, First));
+            break;
+        }
+        return Code;
+    }
+
+    bool CanChangeStart(unsigned Index) const
+    {
+        const bool IsGenericTail =
+            !Blocks[Index].Test.empty() && Opcode(Blocks[Index].Test[0] & 255) == Opcode::GenericForLoop;
+        return Index != 0 && !IsGenericTail;
+    }
+
+    void AddUnusedValues()
+    {
+        if (!Settings.UnusedValues)
+            return;
+        for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+            if (CanChangeStart(Index) && Random.Chance(Settings.UnusedValues))
+            {
+                Words Code = MakeUnusedValue();
+                Append(Code, Blocks[Index].Code);
+                Blocks[Index].Code = std::move(Code);
+            }
+    }
+
+    // Branches
+
+    void InvertTests()
+    {
+        if (!Settings.InvertedTests)
+            return;
+        for (auto &Current : Blocks)
+            if (Current.IsBranch() && Random.Chance(Settings.InvertedTests))
+            {
+                Current.Test = OppositeTest(Current.Test);
+                std::swap(Current.Target, Current.Next);
+            }
+    }
+
+    static bool IsRepeatable(const Block &Current)
+    {
+        if (!Current.IsBranch())
+            return false;
+        const auto Op = Opcode(Current.Test[0] & 255);
+        return Op == Opcode::JumpIf || Op == Opcode::JumpIfNot || ComparesWithConstant(Op);
+    }
+
+    void RepeatTests()
+    {
+        if (!Settings.RepeatedTests)
+            return;
+        const auto Count = unsigned(Blocks.size());
+        for (unsigned Index = 0; Index < Count; ++Index)
+        {
+            if (!IsRepeatable(Blocks[Index]) || !Random.Chance(Settings.RepeatedTests))
+                continue;
+            const bool IsTaken = Random.Chance(50);
+            const auto Slot = IsTaken ? &Block::Target : &Block::Next;
+            Block Again;
+            Again.IsAdded = true;
+            Again.Test = Blocks[Index].Test;
+            Again.Target = Again.Next = RandomDeadEnd();
+            (IsTaken ? Again.Target : Again.Next) = Blocks[Index].*Slot;
+            Blocks[Index].*Slot = unsigned(Blocks.size());
+            Blocks.push_back(std::move(Again));
+        }
+    }
+
+    // Branches that always go the same way
+
+    struct KnownTest
+    {
+        Words Code;
+        Words Test;
+        bool IsTaken;
+    };
+
+    KnownTest MakeKnownTest()
+    {
+        const unsigned First = Scratch;
+        const unsigned Second = Scratch + 1;
+        const bool IsTrue = Random.Chance(50);
+        auto Load = [&](unsigned Register, int Number)
+        {
+            return WordWithNumber(Opcode::LoadNumber, Register, Number);
+        };
+        const int Small = Marker(AddedNumbers::Test);
+        const int Large = Small + 1 + int(Random.Below(100));
+        auto Compare = [&](Opcode Op, unsigned Left, unsigned Right)
+        {
+            return Words{Word(Op, Left), Right};
+        };
+        switch (Random.Below(12))
+        {
+        case 0:
+            return {{Word(Opcode::LoadBoolean, First, IsTrue)}, {Word(Opcode::JumpIf, First)}, IsTrue};
+        case 1:
+            return {{Word(Opcode::LoadBoolean, First, IsTrue)}, {Word(Opcode::JumpCompareBoolean, First), 1}, IsTrue};
+        case 2:
+            return {{Word(Opcode::LoadNil, First)}, {Word(Opcode::JumpCompareNil, First), IsTrue ? 0 : 1u << 31}, IsTrue};
+        case 3:
+            return {{Load(First, Small)}, {Word(Opcode::JumpIfNotEqual, First), First}, false};
+        case 4:
+            return {{Load(First, Small), Load(Second, Large)}, Compare(Opcode::JumpIfLess, First, Second), true};
+        case 5:
+            return {{Load(First, Small), Load(Second, Large)}, Compare(Opcode::JumpIfLessEqual, Second, First), false};
+        case 6:
+            return {{Load(First, Small), Load(Second, Large)}, Compare(Opcode::JumpIfNotEqual, First, Second), true};
+        case 7:
+            return {{Load(First, Small), Load(Second, Large), Word(Opcode::Multiply, First, First, Second),
+                     Word(Opcode::Modulo, First, First, Second), Load(Second, 1)},
+                    Compare(Opcode::JumpIfLess, First, Second),
+                    true};
+        case 8:
+            return {{Load(First, Small), Load(Second, 2), Word(Opcode::Power, First, First, Second), Load(Second, 0)},
+                    Compare(Opcode::JumpIfNotLess, Second, First),
+                    false};
+        case 9:
+            return {{Word(Opcode::NewTable, First), 0}, {Word(Opcode::JumpIfNot, First)}, false};
+        case 10:
+            return {{Word(Opcode::NewTable, First), 0, Word(Opcode::Length, First, First), Load(Second, Small)},
+                    Compare(Opcode::JumpIfLess, First, Second),
+                    true};
+        default:
+            return {{Load(First, Small), Word(Opcode::LoadBoolean, Second, IsTrue),
+                     Word(Opcode::And, First, Second, First)},
+                    {Word(Opcode::JumpIf, First)},
+                    IsTrue};
+        }
+    }
+
+    // Where a branch goes that never runs
+
+    unsigned RandomDeadEnd()
+    {
+        if (!Settings.UnreachableBlocks || !Random.Chance(Settings.UnreachableBlocks))
+            return Random.Below(unsigned(Blocks.size()));
+        return AddUnreachableBlock();
+    }
+
+    unsigned AddUnreachableBlock()
+    {
+        const auto Count = unsigned(Blocks.size());
+        Block Added;
+        Added.IsAdded = true;
+        const unsigned First = Scratch;
+        if (Random.Chance(50))
+        {
+            const auto &Copied = Blocks[Random.Below(Count)];
+            Added.Code = Copied.Code;
+            Added.Test = Copied.Test;
+            Added.Target = Copied.Target;
+            Added.Next = Copied.Next;
+            if (Added.Next != None && Random.Chance(50))
+                Added.Next = Random.Below(Count);
+            if (Copied.IsBranch() && Random.Chance(50))
+                Added.Target = Random.Below(Count);
+        }
+        else
+        {
+            Added.Code = LoadMarker(First, AddedNumbers::Unreachable);
+            Added.Code.push_back(Word(Opcode::GetTable, First, First, First));
+            const unsigned Kind = Random.Below(4);
+            if (Kind == 0)
+                Added.Code.push_back(Word(Opcode::Return, First, 2));
+            else
+                Added.Next = Random.Below(Count + 1);
+            if (Kind == 1)
+            {
+                Added.Test = {Word(Opcode::JumpIf, First)};
+                Added.Target = Random.Below(Count + 1);
+            }
+        }
+        Blocks.push_back(std::move(Added));
+        return Count;
+    }
+
+    void AddUnreachableBlocks()
+    {
+        if (!Settings.UnreachableBlocks)
+            return;
+        const auto Count = unsigned(Blocks.size());
+        for (unsigned Index = 0; Index < Count; ++Index)
+            if (Random.Chance(Settings.UnreachableBlocks / 3))
+                AddUnreachableBlock();
+    }
+
+    void AddDeadJumps()
+    {
+        if (!Settings.DeadJumps)
+            return;
+        const auto Count = unsigned(Blocks.size());
+        for (unsigned Index = 0; Index < Count; ++Index)
+        {
+            for (auto Slot : {&Block::Target, &Block::Next})
+            {
+                if (Blocks[Index].*Slot == None || (Slot == &Block::Target && Blocks[Index].HasFixedTarget()) ||
+                    Blocks[Index].IsAdded || !Random.Chance(Settings.DeadJumps))
+                    continue;
+                auto Known = MakeKnownTest();
+                Block Added;
+                Added.IsAdded = true;
+                Added.Code = std::move(Known.Code);
+                Added.Test = std::move(Known.Test);
+                Added.Target = Added.Next = RandomDeadEnd();
+                (Known.IsTaken ? Added.Target : Added.Next) = Blocks[Index].*Slot;
+                Blocks[Index].*Slot = unsigned(Blocks.size());
+                Blocks.push_back(std::move(Added));
+            }
+        }
+    }
+
+    void AddExtraJumps()
+    {
+        if (!Settings.ExtraJumps)
+            return;
+        const auto Count = unsigned(Blocks.size());
+        for (unsigned Index = 0; Index < Count; ++Index)
+            for (auto Slot : {&Block::Target, &Block::Next})
+            {
+                if (Blocks[Index].*Slot == None || (Slot == &Block::Target && Blocks[Index].HasFixedTarget()) ||
+                    !Random.Chance(Settings.ExtraJumps))
+                    continue;
+                Block Added;
+                Added.IsAdded = true;
+                Added.Next = Blocks[Index].*Slot;
+                Blocks[Index].*Slot = unsigned(Blocks.size());
+                Blocks.push_back(std::move(Added));
+            }
+    }
+
+    // Writing the new code
 
     void ChooseOrder()
     {
-        Order.resize(FirstNodes.size());
+        Order.resize(Blocks.size());
         std::iota(Order.begin(), Order.end(), 0u);
-        if (!Settings.MoveBlocks)
-            return;
-        for (std::size_t Index = Order.size(); Index-- > 2;)
-            std::swap(Order[Index], Order[1 + Random.Below(unsigned(Index))]);
+        if (Settings.MoveBlocks)
+            for (std::size_t Index = Order.size(); Index-- > 2;)
+                std::swap(Order[Index], Order[1 + Random.Below(unsigned(Index))]);
     }
 
-    void AddDeadJump()
+    Words WriteBlocks()
     {
-        const unsigned Register = Proto.StackSize;
-        const bool IsTrue = Random.Chance(50);
-        auto Word = [&](Opcode Op, unsigned B)
+        Words Code;
+        std::vector<unsigned> Starts(Blocks.size());
+        std::vector<std::pair<unsigned, unsigned>> Jumps;
+        for (std::size_t Position = 0; Position < Order.size(); ++Position)
         {
-            return std::uint32_t(Op) | (Register << 8) | (B << 16);
-        };
-        Code.push_back(Word(Opcode::LoadBoolean, IsTrue));
-        Jumps.emplace_back(unsigned(Code.size()), Random.Below(unsigned(FirstNodes.size())));
-        switch (Random.Below(3))
-        {
-        case 0:
-            Code.push_back(Word(IsTrue ? Opcode::JumpIfNot : Opcode::JumpIf, 0));
-            break;
-        case 1:
-            Code.push_back(Word(Opcode::JumpCompareBoolean, 0));
-            Code.push_back(IsTrue ? 0 : 1);
-            break;
-        default:
-            Code.push_back(Word(Opcode::JumpIfNotEqual, 0));
-            Code.push_back(Register);
-            break;
+            const auto &Current = Blocks[Order[Position]];
+            Starts[Order[Position]] = unsigned(Code.size());
+            Append(Code, Current.Code);
+            if (!Current.Test.empty())
+            {
+                Jumps.emplace_back(unsigned(Code.size()), Current.Target);
+                Append(Code, Current.Test);
+            }
+            const bool IsFollowing = Position + 1 < Order.size() && Order[Position + 1] == Current.Next;
+            if (Current.Next == None || (IsFollowing && Random.Chance(50)))
+                continue;
+            Jumps.emplace_back(unsigned(Code.size()), Current.Next);
+            Code.push_back(Word(Opcode::Jump, 0));
         }
+        for (auto [Pc, Target] : Jumps)
+            SetJump(Code, Pc, Starts[Target]);
+        return Code;
     }
 
-    void JumpTo(unsigned Block)
-    {
-        if (Random.Chance(Settings.DeadJumps))
-            AddDeadJump();
-        Jumps.emplace_back(unsigned(Code.size()), Block);
-        Code.push_back(PlainJump());
-    }
-
-    unsigned ThroughExtraJump(unsigned Block)
-    {
-        if (!Random.Chance(Settings.ExtraJumps))
-            return Block;
-        Starts.push_back(None);
-        Islands.emplace_back(unsigned(Starts.size()) - 1, Block);
-        return unsigned(Starts.size()) - 1;
-    }
-
-    void WriteBlock(unsigned Block)
-    {
-        const unsigned First = FirstNodes[Block];
-        const unsigned End =
-            Block + 1 < FirstNodes.size() ? FirstNodes[Block + 1] : unsigned(Proto.Instructions.size());
-        Starts[Block] = unsigned(Code.size());
-        for (unsigned Node = First; Node < End; ++Node)
-            WriteInstruction(Proto.Instructions[Node]);
-
-        const auto &Last = Proto.Instructions[End - 1];
-        const bool IsFinished = Last.Op == Opcode::Return || IsJump(Last.Op) ||
-                                (Last.Op == Opcode::LoadBoolean && Last.C) || IsGenericForPrepare(Last.Op);
-        if (!IsFinished && End < Proto.Instructions.size())
-            JumpTo(ThroughExtraJump(BlockAt[End]));
-        for (auto [Island, Target] : std::exchange(Islands, {}))
-        {
-            Starts[Island] = unsigned(Code.size());
-            JumpTo(Target);
-        }
-    }
-
-    void WriteInstruction(const Instruction &Instr)
-    {
-        const unsigned Start = unsigned(Code.size());
-        for (unsigned Pc = Instr.Pc; Pc < Instr.NextPc; ++Pc)
-            Code.push_back(Proto.Code[Pc]);
-        if (Instr.JumpTarget() < 0)
-            return;
-        const unsigned Target = BlockAt[unsigned(Proto.InstructionAt(unsigned(Instr.JumpTarget())))];
-        if (Instr.Op == Opcode::LoadBoolean)
-        {
-            Code[Start] &= 0xffffffu;
-            JumpTo(ThroughExtraJump(Target));
-            return;
-        }
-        const bool IsFixed = IsLoopInstruction(Instr.Op);
-        Jumps.emplace_back(Start, IsFixed ? Target : ThroughExtraJump(Target));
-    }
-
-    void SetJump(unsigned Pc, unsigned Target)
+    void SetJump(Words &Code, unsigned Pc, unsigned Target)
     {
         const int Offset = int(Target) - int(Pc) - 1;
         if (Offset != std::int16_t(Offset))
             throw std::runtime_error("A scrambled function is too long");
-        std::uint32_t Word = Code[Pc];
-        if (Opcode(Word & 255) == Opcode::JumpBack)
-            Word = PlainJump();
-        Code[Pc] = (Word & 0xffffu) | (std::uint32_t(Offset) << 16);
+        std::uint32_t Jump = Code[Pc];
+        if (Opcode(Jump & 255) == Opcode::Jump && Offset < 0 && Random.Chance(50))
+            Jump = Word(Opcode::JumpBack, 0);
+        Code[Pc] = (Jump & 0xffffu) | (std::uint32_t(Offset) << 16);
     }
-
-    static constexpr unsigned None = ~0u;
-    std::vector<std::pair<unsigned, unsigned>> Islands;
 };
 }
 
@@ -218,6 +611,7 @@ std::string ScrambleBytecode(const std::string &Bytecode, std::uint32_t Seed, co
 {
     Options Reading;
     Reading.Encoding = OpcodeEncoding::Plain;
+    Reading.StrictChecks = false;
     const Chunk Parsed = ReadBytecode(Bytecode, Reading);
     constexpr unsigned ClassVersion = 100;
     if (Parsed.Version != ClassVersion && (Parsed.Version < 12 || Parsed.Version > 14))
@@ -241,12 +635,14 @@ std::string ScrambleBytecode(const std::string &Bytecode, std::uint32_t Seed, co
         Reader.ReadBytes(Size);
         if (!Proto.Lines.empty())
             throw std::runtime_error("Only bytecode without debug information can be scrambled");
+        if (Proto.StackSize + FunctionScrambler::ScratchRegisters > 250)
+            throw std::runtime_error("A function uses too many registers");
 
         const auto Code = FunctionScrambler(Proto, Random, Settings).Run();
         const std::size_t CountStart = Proto.CodeOffset - VarInt(Proto.Code.size()).size();
         const std::size_t CodeEnd = Proto.CodeOffset + Proto.Code.size() * sizeof(std::uint32_t);
         std::string Function = Bytecode.substr(Start, CountStart - Start) + VarInt(Code.size());
-        Function[0] = char(Proto.StackSize + 1);
+        Function[0] = char(Proto.StackSize + FunctionScrambler::ScratchRegisters);
         Function.append(reinterpret_cast<const char *>(Code.data()), Code.size() * sizeof(std::uint32_t));
         Function += Bytecode.substr(CodeEnd, Start + Size - CodeEnd);
         Result += VarInt(Function.size()) + Function;

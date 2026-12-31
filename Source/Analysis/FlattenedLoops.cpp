@@ -75,7 +75,7 @@ private:
     void FindValues()
     {
         if (!NewValues)
-            Values = &NewValues.emplace(Proto, Blocks, Budget, true);
+            Values = &NewValues.emplace(Proto, Blocks, Budget);
         NewValues->Find();
     }
 
@@ -369,7 +369,7 @@ bool UntangleLoops(Prototype &Proto, std::vector<CodeBlock> &Blocks, RegisterSet
         const auto OldBlocks = Blocks;
         const std::size_t OldSize = Proto.Instructions.size();
         if (!Values)
-            Values.emplace(Proto, Blocks, Budget, true).Find();
+            Values.emplace(Proto, Blocks, Budget).Find();
         LoopUntangler Untangler(Proto, Blocks, *Header, Budget, *Values);
         if (Untangler.Run() && HasOnlyNormalLoops(Proto, Blocks, Budget))
         {

@@ -40,6 +40,7 @@ private:
     unsigned FindMainExit(const std::vector<unsigned> &Cycle, unsigned Header, unsigned Region) const;
     void AddLeavingParts(GraphRegion &Cycle, unsigned Region);
     std::vector<unsigned> FindTargets(const Group &Current, unsigned Region) const;
+    void KeepNodesOnce(std::vector<Group> &Groups);
     void Arrange(const GraphRegion &Region, unsigned Level);
 };
 }

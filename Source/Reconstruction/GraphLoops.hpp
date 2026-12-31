@@ -57,6 +57,7 @@ private:
     std::vector<unsigned> LoopOf;
     std::vector<unsigned> ForwardSources;
     std::vector<bool> IsMoved;
+    std::vector<unsigned> MovedAfter;
     std::vector<unsigned> Enter;
     std::vector<unsigned> Leave;
 
@@ -70,6 +71,6 @@ private:
     bool CanMoveAfter(unsigned Loop, unsigned Block) const;
     std::vector<unsigned> FindMembers(unsigned Loop, const EdgeList &InnerLoops) const;
     void ChooseNext(unsigned Loop, const EdgeList &InnerLoops);
-    void MoveSharedCode();
+    void PlaceCodeAfterLoops();
 };
 }

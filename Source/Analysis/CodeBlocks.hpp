@@ -27,4 +27,6 @@ std::vector<CodeBlock> FindCodeBlocks(const Prototype &Proto);
 void SkipEmptyBlocks(std::vector<CodeBlock> &Blocks);
 
 EdgeList FindBlockEdges(const Prototype &Proto, const std::vector<CodeBlock> &Blocks);
+
+Opcode OppositeJump(Opcode Op);
 }

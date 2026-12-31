@@ -9,7 +9,7 @@ namespace Astra
 GraphLoops::GraphLoops(const JumpGraph &Graph, AnalysisBudget &Budget)
     : Edges(Graph.FindEdges()), Sources(ReverseEdges(Edges)), Order(Edges.size(), None),
       Dominators(FindDominators(Edges, Sources, 0, Budget)), Children(Edges.size()), HeaderOf(Edges.size(), None),
-      Graph(Graph), Budget(Budget), LoopOf(Edges.size(), None), ForwardSources(Edges.size()), IsMoved(Edges.size()),
+      Graph(Graph), Budget(Budget), LoopOf(Edges.size(), None), ForwardSources(Edges.size()), IsMoved(Edges.size()), MovedAfter(Edges.size(), None),
       Enter(Edges.size()), Leave(Edges.size())
 {
     unsigned Position = 0;
@@ -77,7 +77,7 @@ void GraphLoops::FindLoops()
     for (std::size_t Loop = Loops.size(); Loop-- > 0;)
         if (!Loops[Loop].IsForLoop)
             ChooseNext(unsigned(Loop), InnerLoops);
-    MoveSharedCode();
+    PlaceCodeAfterLoops();
 }
 
 unsigned GraphLoops::OutermostLoop(unsigned Block) const
@@ -200,17 +200,18 @@ void GraphLoops::ChooseNext(unsigned Loop, const EdgeList &InnerLoops)
         Loops[Loop].Next = Block;
     }
     const unsigned Next = Loops[Loop].Next;
-    if (Next == None || !IsDominatedBy(Header, Next) || IsMoved[Next])
-        return;
-    IsMoved[Next] = true;
-    Loops[Loop].After.push_back(Next);
+    if (Next != None && IsDominatedBy(Header, Next) && !IsMoved[Next])
+    {
+        IsMoved[Next] = true;
+        MovedAfter[Next] = Loop;
+    }
 }
 
-void GraphLoops::MoveSharedCode()
+void GraphLoops::PlaceCodeAfterLoops()
 {
     std::vector<unsigned> Blocks;
     for (unsigned Block = 1; Block < Edges.size(); ++Block)
-        if (Order[Block] != None && !IsMoved[Block] && !HasOneSource(Block))
+        if (Order[Block] != None && (IsMoved[Block] || !HasOneSource(Block)))
             Blocks.push_back(Block);
     std::ranges::sort(Blocks, {}, [&](unsigned Block) { return Order[Block]; });
 
@@ -230,7 +231,7 @@ void GraphLoops::MoveSharedCode()
         unsigned Outermost = None;
         for (unsigned Loop = LoopOf[unsigned(Dominators[Block])]; Loop != None && !IsInLoop(Loop, Block);
              Loop = Loops[Loop].Parent)
-            if (IsReachedAfter(Loop))
+            if (Loop == MovedAfter[Block] || IsReachedAfter(Loop))
                 Outermost = Loop;
         if (Outermost == None)
             continue;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CodeBlocks.hpp"
+#include "KnownValue.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -9,46 +10,6 @@
 
 namespace Astra
 {
-struct KnownValue
-{
-    enum class Content : std::uint64_t
-    {
-        NotReached,
-        Nil,
-        Boolean,
-        Number,
-        String,
-        Unknown
-    };
-
-    Content Kind = Content::NotReached;
-
-    union
-    {
-        double Number = 0;
-        const std::string *Text;
-    };
-
-    KnownValue(Content Kind = Content::NotReached, double Number = 0) : Kind(Kind), Number(Number) {}
-
-    explicit KnownValue(const std::string &Text) : Kind(Content::String), Text(&Text) {}
-
-    bool operator==(const KnownValue &Other) const;
-    bool IsEqualTo(const KnownValue &Other) const;
-
-    bool IsKnown() const
-    {
-        return Kind != Content::NotReached && Kind != Content::Unknown;
-    }
-
-    bool IsTrue() const
-    {
-        return Kind != Content::Nil && (Kind != Content::Boolean || Number != 0);
-    }
-};
-
-using ValueList = std::vector<KnownValue>;
-
 bool HasPureTest(Opcode Op);
 bool IsPureCalculation(const Instruction &Instr);
 bool IsNumberCalculation(const Instruction &Instr);
@@ -69,7 +30,7 @@ private:
 class KnownValues
 {
 public:
-    KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget, bool IsThorough);
+    KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget);
 
     void Find();
 
@@ -97,7 +58,7 @@ private:
     AnalysisBudget &Budget;
     const unsigned Registers;
     const unsigned RegisterGroups;
-    const bool IsThorough;
+    const bool TracksTests;
 
     RegisterSet Captured;
     ValueList Starts;
@@ -109,6 +70,12 @@ private:
 
     void Run(unsigned Block, ValueList &Values) const;
     bool CanLearn(unsigned Block) const;
+    void LearnValue(unsigned Block, unsigned Register, const KnownValue &Value, ValueList &Values) const;
+    static void Share(unsigned Register, ValueList &Values);
+    void ShareRead(const Instruction &Instr, ValueList &Values) const;
+    KnownValue ChooseValue(const Instruction &Instr, const KnownValue &Left, const KnownValue &Right) const;
+    KnownValue FindValue(const Instruction &Instr, ValueList &Values) const;
+    KnownValue Keep(const KnownValue &Value) const;
     void Reach(unsigned Block, const ValueList &Values);
     void Visit(unsigned Block);
 };

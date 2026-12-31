@@ -33,7 +33,7 @@ Result DecompileOnce(std::string_view Bytecode, const Options &Settings, bool Si
 {
     const auto Start = Clock::now();
     Chunk Parsed = ReadBytecode(Bytecode, Settings);
-    RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork);
+    RestoreCodeLayout(Parsed, Settings.MaxAnalysisWork, Simplify);
     IsSimplified = Simplify && SimplifyControlFlow(Parsed, Settings.MaxAnalysisWork);
     RestoreLoopJumps(Parsed);
     if (Settings.UndoOptimizations)

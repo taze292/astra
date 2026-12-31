@@ -3,6 +3,7 @@
 #include "BlockOrder.hpp"
 #include "CodeBlocks.hpp"
 #include "KnownBranches.hpp"
+#include "SameBlocks.hpp"
 
 #include <algorithm>
 
@@ -111,31 +112,6 @@ bool IsComplete(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, co
 
 namespace
 {
-Opcode InvertedJump(Opcode Op)
-{
-    switch (Op)
-    {
-    case Opcode::JumpIf:
-        return Opcode::JumpIfNot;
-    case Opcode::JumpIfNot:
-        return Opcode::JumpIf;
-    case Opcode::JumpIfEqual:
-        return Opcode::JumpIfNotEqual;
-    case Opcode::JumpIfNotEqual:
-        return Opcode::JumpIfEqual;
-    case Opcode::JumpIfLess:
-        return Opcode::JumpIfNotLess;
-    case Opcode::JumpIfNotLess:
-        return Opcode::JumpIfLess;
-    case Opcode::JumpIfLessEqual:
-        return Opcode::JumpIfNotLessEqual;
-    case Opcode::JumpIfNotLessEqual:
-        return Opcode::JumpIfLessEqual;
-    default:
-        return Op;
-    }
-}
-
 class LayoutWriter
 {
 public:
@@ -230,9 +206,9 @@ private:
             const bool CanInvert = IsConditionalJump(Last.Op) && Block.Target == Following && Block.Next != Following;
             if (CanInvert)
             {
-                if (InvertedJump(Last.Op) == Last.Op)
+                if (OppositeJump(Last.Op) == Last.Op)
                     Last.Aux ^= 1u << 31;
-                Last.Op = InvertedJump(Last.Op);
+                Last.Op = OppositeJump(Last.Op);
                 std::swap(Block.Target, Block.Next);
             }
             Jumps.emplace_back(unsigned(Instructions.size()) - 1, Block.Target);
@@ -275,6 +251,25 @@ private:
 
 }
 
+namespace
+{
+// The edges for the order leave out some jumps, so blocks could be missing
+
+void AddMissingBlocks(const std::vector<CodeBlock> &Blocks, std::vector<unsigned> &Order)
+{
+    std::vector<bool> IsKnown(Blocks.size());
+    for (unsigned Block : Order)
+        IsKnown[Block] = true;
+    for (std::size_t Position = 0; Position < Order.size(); ++Position)
+        for (unsigned Next : {Blocks[Order[Position]].Target, Blocks[Order[Position]].Next})
+            if (Next != None && !IsKnown[Next])
+            {
+                IsKnown[Next] = true;
+                Order.push_back(Next);
+            }
+}
+}
+
 void WriteCodeLayout(Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget, bool KeepsOrder)
 {
     SkipEmptyBlocks(Blocks);
@@ -287,12 +282,13 @@ void WriteCodeLayout(Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisB
         for (unsigned Block = 0; Block < Blocks.size(); ++Block)
             if (Dominators[Block] >= 0)
                 Order.push_back(Block);
+    AddMissingBlocks(Blocks, Order);
     LayoutWriter(Proto, Blocks, Order).Write();
 }
 
 namespace
 {
-void RestoreFunction(Prototype &Proto, AnalysisBudget &Budget)
+void RestoreFunction(Prototype &Proto, bool Simplifies, AnalysisBudget &Budget)
 {
     if (!HasMisplacedLoop(Proto) && !HasBackwardJump(Proto))
         return;
@@ -304,15 +300,18 @@ void RestoreFunction(Prototype &Proto, AnalysisBudget &Budget)
     if (!IsComplete(Proto, Blocks, Dominators))
         return;
 
-    RemoveKnownBranches(Proto, Blocks, Budget);
+    Proto.HasUnusualLayout = true;
+    if (Simplifies)
+        RemoveKnownBranches(Proto, Blocks, Budget);
+    MergeSameBlocks(Proto, Blocks, Budget);
     WriteCodeLayout(Proto, Blocks, Budget);
 }
 }
 
-void RestoreCodeLayout(Chunk &Parsed, std::size_t MaxWork)
+void RestoreCodeLayout(Chunk &Parsed, std::size_t MaxWork, bool Simplifies)
 {
     AnalysisBudget Budget{MaxWork};
     for (auto &Proto : Parsed.Prototypes)
-        RestoreFunction(Proto, Budget);
+        RestoreFunction(Proto, Simplifies, Budget);
 }
 }

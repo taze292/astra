@@ -146,7 +146,9 @@ private:
                                    [&](unsigned Index)
                                    {
                                        if (IsLoopTail(Index))
-                                           return KeepsHiddenRegisters(Loop, Index, Blocks[Index].End - 1);
+                                           return (IsInside[Loop.Body] ||
+                                                   !HasLiveRegister(Loop.Body, Loop.FirstRegister, HiddenOnly)) &&
+                                                  KeepsHiddenRegisters(Loop, Index, Blocks[Index].End - 1);
                                        for (unsigned Next : {Blocks[Index].Target, Blocks[Index].Next})
                                            if (Next != None && !IsInside[Next] &&
                                                HasLiveRegister(Next, Loop.FirstRegister, HiddenRegisters))

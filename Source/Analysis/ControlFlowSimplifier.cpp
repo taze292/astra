@@ -4,6 +4,7 @@
 #include "FlattenedLoops.hpp"
 #include "KnownValues.hpp"
 #include "RegisterUse.hpp"
+#include "UnreadValues.hpp"
 
 #include <algorithm>
 #include <set>
@@ -68,10 +69,11 @@ public:
 
     bool Run()
     {
-        if (!CanBeSimplified(Proto))
+        const bool HasUnread = CanRemoveEverything() && MayHaveUnreadValues(Proto);
+        if (!HasUnread && !Proto.HasUnusualLayout && !CanBeSimplified(Proto))
             return false;
         Blocks = FindCodeBlocks(Proto);
-        if (Blocks.size() < 2 || Blocks.size() * std::max(1u, Proto.StackSize) > MaxCells)
+        if (Blocks.size() * std::max(1u, Proto.StackSize) > MaxCells)
             return false;
         const auto Edges = FindBlockEdges(Proto, Blocks);
         if (!IsComplete(Proto, Blocks, FindDominators(Edges, ReverseEdges(Edges), 0, Budget)))
@@ -85,12 +87,20 @@ public:
             RemoveTests(true);
             HasChanged = true;
         }
-        if (!HasChanged)
+        if (CanRemoveEverything())
+            Unneeded.set();
+        if (HasChanged || HasUnread || Proto.HasUnusualLayout)
+        {
+            IsRemovingValues = true;
+            do
+                RemovedPcs.merge(RemoveUnreadValues(Proto, Blocks, Unneeded, FreedCalls, Budget));
+            while (RemoveEmptyTests());
+        }
+        if (!HasChanged && RemovedPcs.empty())
         {
             Proto.Instructions.resize(OldSize);
             return false;
         }
-        RemoveUnneededValues();
         MoveDebugStarts(unsigned(OldSize));
         WriteCodeLayout(Proto, Blocks, Budget, !IsUntangled);
         Proto.IsSimplified = true;
@@ -103,12 +113,22 @@ private:
     std::vector<CodeBlock> Blocks;
     RegisterSet Unneeded;
     std::set<unsigned> RemovedPcs;
+    std::vector<bool> KeptTests;
+    bool IsRemovingValues = false;
+    std::set<unsigned> FreedCalls;
+
+    // Without names of variables, a value that nothing reads tells nothing
+
+    bool CanRemoveEverything() const
+    {
+        return Proto.HasUnusualLayout || Proto.Locals.empty();
+    }
 
     // Tests with only one possible result
 
     bool RemoveTests(bool IsUntangled)
     {
-        KnownValues Values(Proto, Blocks, Budget, true);
+        KnownValues Values(Proto, Blocks, Budget);
         Values.Find();
         bool HasChanged = false;
         for (unsigned Index = 0; Index < Blocks.size(); ++Index)
@@ -123,14 +143,31 @@ private:
                 HasChanged = true;
             }
         }
+        return RemoveEmptyTests() || HasChanged;
+    }
+
+    // Tests that go to the same place either way
+
+    bool RemoveEmptyTests()
+    {
+        bool HasChanged = false;
         SkipEmptyBlocks(Blocks);
-        for (auto &Block : Blocks)
-            if (!Block.IsEmpty() && Block.Target != None && Block.Target == Block.Next &&
-                HasPureTest(Proto.Instructions[Block.End - 1].Op) && !UsesNewValue(Block))
-            {
-                RemoveTest(Block, Block.Next);
-                HasChanged = true;
-            }
+        KeptTests.resize(Blocks.size());
+        for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+        {
+            auto &Block = Blocks[Index];
+            const bool IsEmptyTest = !Block.IsEmpty() && Block.Target != None && Block.Target == Block.Next &&
+                                     HasPureTest(Proto.Instructions[Block.End - 1].Op);
+            if (!IsEmptyTest || KeptTests[Index])
+                continue;
+            KeptTests[Index] = !IsRemovingValues && UsesNewValue(Block);
+            if (KeptTests[Index])
+                continue;
+            if (Block.End - Block.First > 1)
+                FreedCalls.insert(Proto.Instructions[Block.End - 2].Pc);
+            RemoveTest(Block, Block.Next);
+            HasChanged = true;
+        }
         return HasChanged;
     }
 
@@ -176,109 +213,6 @@ private:
             Unneeded.set(Register);
         Block.Target = None;
         Block.Next = Next;
-    }
-
-    // Values that only the removed tests used
-
-    void RemoveUnneededValues()
-    {
-        KnownValues Values(Proto, Blocks, Budget, true);
-        Values.Find();
-        std::vector<bool> IsSafe(Proto.Instructions.size());
-        for (unsigned Index = 0; Index < Blocks.size(); ++Index)
-        {
-            if (!Values.IsReached(Index))
-                continue;
-            ValueList Known = Values.Before(Index);
-            for (unsigned Node = Blocks[Index].First; Node < Blocks[Index].End; ++Node)
-            {
-                const auto &Instr = Proto.Instructions[Node];
-                IsSafe[Node] = Values.CanSkip(Instr, Known) && !Values.IsCaptured(Instr.A);
-                Values.Execute(Instr, Known);
-            }
-        }
-        while (RemoveUnreadValues(Values, IsSafe))
-        {
-        }
-    }
-
-    void MoveBefore(const Instruction &Instr, RegisterSet &Live) const
-    {
-        for (unsigned Register : WrittenRegisters(Instr, Proto))
-            if (Register < Live.size())
-                Live.reset(Register);
-        if (Instr.Op != Opcode::CloseUpvalues)
-            ForEachReadRegister(Instr, Proto.StackSize, [&](unsigned Register) { Live.set(Register); });
-    }
-
-    std::vector<RegisterSet> FindLiveRegisters(const KnownValues &Values)
-    {
-        std::vector<RegisterSet> LiveAtStart(Blocks.size());
-        for (bool HasChanged = true; HasChanged;)
-        {
-            HasChanged = false;
-            for (unsigned Index = unsigned(Blocks.size()); Index-- > 0;)
-            {
-                if (!Values.IsReached(Index))
-                    continue;
-                RegisterSet Live = LiveAtEnd(Blocks[Index], LiveAtStart);
-                Budget.Spend(1 + Blocks[Index].End - Blocks[Index].First);
-                for (unsigned Node = Blocks[Index].End; Node-- > Blocks[Index].First;)
-                    MoveBefore(Proto.Instructions[Node], Live);
-                HasChanged |= Live != LiveAtStart[Index];
-                LiveAtStart[Index] = Live;
-            }
-        }
-        return LiveAtStart;
-    }
-
-    static RegisterSet LiveAtEnd(const CodeBlock &Block, const std::vector<RegisterSet> &LiveAtStart)
-    {
-        RegisterSet Live;
-        if (Block.Next != None)
-            Live |= LiveAtStart[Block.Next];
-        if (Block.Target != None)
-            Live |= LiveAtStart[Block.Target];
-        return Live;
-    }
-
-    bool RemoveUnreadValues(const KnownValues &Values, std::vector<bool> &IsSafe)
-    {
-        const auto LiveAtStart = FindLiveRegisters(Values);
-        bool HasChanged = false;
-        for (unsigned Index = 0; Index < Blocks.size(); ++Index)
-        {
-            if (!Values.IsReached(Index))
-                continue;
-            RegisterSet Live = LiveAtEnd(Blocks[Index], LiveAtStart);
-            std::vector<unsigned> Kept;
-            for (unsigned Node = Blocks[Index].End; Node-- > Blocks[Index].First;)
-            {
-                const auto &Instr = Proto.Instructions[Node];
-                if (IsSafe[Node] && Unneeded.test(Instr.A) && !Live.test(Instr.A))
-                {
-                    for (unsigned Register : ReadRegisters(Instr, Proto))
-                        Unneeded.set(Register);
-                    RemovedPcs.insert(Instr.Pc);
-                    continue;
-                }
-                MoveBefore(Instr, Live);
-                Kept.push_back(Node);
-            }
-            if (Kept.size() == Blocks[Index].End - Blocks[Index].First)
-                continue;
-            HasChanged = true;
-            const auto First = unsigned(Proto.Instructions.size());
-            for (std::size_t Position = Kept.size(); Position-- > 0;)
-            {
-                const Instruction Copy = Proto.Instructions[Kept[Position]];
-                Proto.Instructions.push_back(Copy);
-                IsSafe.push_back(IsSafe[Kept[Position]]);
-            }
-            Blocks[Index].First = First;
-            Blocks[Index].End = unsigned(Proto.Instructions.size());
-        }
-        return HasChanged;
     }
 
     // Names of variables that lost their first value
