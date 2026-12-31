@@ -34,7 +34,7 @@ bool HasType(Content Kind)
 
 bool CanBeNil(Content Kind)
 {
-    return Kind == Content::Nil || Kind == Content::Falsy || Kind == Content::Unknown;
+    return Kind == Content::Nil || Kind == Content::Falsy || Kind >= Content::NotBoolean;
 }
 
 double Power(double Base, double Exponent)
@@ -75,7 +75,7 @@ bool KnownValue::operator==(const KnownValue &Other) const
 
 bool KnownValue::IsEqualTo(const KnownValue &Other) const
 {
-    return Kind == Other.Kind && (Kind == Content::String ? *Text == *Other.Text : Number == Other.Number);
+    return Kind == Other.Kind && (Kind == Content::String || Kind == Content::NotString ? *Text == *Other.Text : Number == Other.Number);
 }
 
 // Tests
@@ -87,6 +87,9 @@ std::optional<bool> KnownValue::Truth() const
     case Content::NotReached:
     case Content::AnyBoolean:
     case Content::NotNil:
+    case Content::NotBoolean:
+    case Content::NotNumber:
+    case Content::NotString:
     case Content::Unknown:
         return std::nullopt;
     case Content::Nil:
@@ -105,15 +108,40 @@ KnownValue KnownValue::AfterTest(bool IsTrue) const
         return FromBoolean(IsTrue);
     if (Kind == Content::NotNil)
         return {Content::Truthy};
-    if (Kind == Content::Unknown)
+    if (Kind >= Content::NotBoolean)
         return {IsTrue ? Content::Truthy : Content::Falsy};
     return *this;
+}
+
+// Any value except this one
+
+KnownValue KnownValue::Opposite() const
+{
+    KnownValue Result = *this;
+    switch (Kind)
+    {
+    case Content::Nil:
+        return {Content::NotNil};
+    case Content::Boolean:
+        Result.Kind = Content::NotBoolean;
+        return Result;
+    case Content::Number:
+        Result.Kind = Content::NotNumber;
+        return Result;
+    case Content::String:
+        Result.Kind = Content::NotString;
+        return Result;
+    default:
+        return {Content::Unknown};
+    }
 }
 
 std::optional<bool> AreEqual(const KnownValue &Left, const KnownValue &Right)
 {
     if (Left.IsKnown() && Right.IsKnown())
         return Left.IsEqualTo(Right);
+    if ((Left.IsKnown() && Left.Opposite() == Right) || (Right.IsKnown() && Right.Opposite() == Left))
+        return false;
     if ((Left.Kind == Content::Nil && !CanBeNil(Right.Kind)) || (Right.Kind == Content::Nil && !CanBeNil(Left.Kind)))
         return false;
     if (HasType(Left.Kind) && HasType(Right.Kind) && TypeOf(Left.Kind) != TypeOf(Right.Kind))
@@ -136,6 +164,23 @@ std::optional<bool> IsLess(const KnownValue &Left, const KnownValue &Right, bool
 
 // Putting two values together
 
+namespace
+{
+bool IsOther(Content Kind)
+{
+    return Kind >= Content::NotBoolean && Kind <= Content::NotString;
+}
+
+bool IsNever(const KnownValue &Value, const KnownValue &Other)
+{
+    KnownValue Excluded = Other;
+    Excluded.Kind = Other.Kind == Content::NotBoolean  ? Content::Boolean
+                    : Other.Kind == Content::NotNumber ? Content::Number
+                                                       : Content::String;
+    return AreEqual(Value, Excluded) == false;
+}
+}
+
 KnownValue Join(const KnownValue &Left, const KnownValue &Right)
 {
     if (Left == Right)
@@ -144,6 +189,10 @@ KnownValue Join(const KnownValue &Left, const KnownValue &Right)
         return {Content::OwnTable};
     if (HasType(Left.Kind) && TypeOf(Left.Kind) == TypeOf(Right.Kind))
         return {TypeOf(Left.Kind)};
+    if (IsOther(Left.Kind) && IsNever(Right, Left))
+        return Left;
+    if (IsOther(Right.Kind) && IsNever(Left, Right))
+        return Right;
     const auto Truth = Left.Truth();
     if (!Truth || Truth != Right.Truth())
         return {CanBeNil(Left.Kind) || CanBeNil(Right.Kind) ? Content::Unknown : Content::NotNil};

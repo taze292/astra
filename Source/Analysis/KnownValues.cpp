@@ -175,7 +175,7 @@ void KnownValues::Run(unsigned Block, ValueList &Values) const
 KnownValue KnownValues::Keep(const KnownValue &Value) const
 {
     const bool IsHint = Value.Kind == Content::Truthy || Value.Kind == Content::Falsy || Value.Kind == Content::Function ||
-                        Value.Kind == Content::Table || Value.Kind == Content::NotNil;
+                        Value.Kind == Content::Table || Value.Kind >= Content::NotNil;
     return IsHint && !TracksTests ? KnownValue{Content::Unknown} : Value;
 }
 
@@ -224,6 +224,13 @@ void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
     const auto &Test = Proto.Instructions[Blocks[Block].End - 1];
     const bool IsEqual = IsTaken != ((Test.Aux >> 31) != 0);
     const KnownValue Left = Values[Test.A];
+    auto LearnTest = [&](const KnownValue &Value)
+    {
+        if (IsEqual)
+            LearnValue(Block, Test.A, Value, Values);
+        else if (TracksTests && Left.Kind == Content::Unknown)
+            LearnValue(Block, Test.A, Value.Opposite(), Values);
+    };
     switch (Test.Op)
     {
     case Opcode::JumpIf:
@@ -234,18 +241,14 @@ void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
             LearnValue(Block, Test.A, {Content::Nil}, Values);
         else if (Left.Kind == Content::Falsy)
             LearnValue(Block, Test.A, KnownValue::FromBoolean(false), Values);
-        else if (Left.Kind == Content::Unknown)
+        else if (Left.Kind >= Content::NotBoolean)
             LearnValue(Block, Test.A, {Content::NotNil}, Values);
         return;
     case Opcode::JumpCompareBoolean:
-        if (IsEqual)
-            LearnValue(Block, Test.A, KnownValue::FromBoolean((Test.Aux & 1) != 0), Values);
-        return;
+        return LearnTest(KnownValue::FromBoolean((Test.Aux & 1) != 0));
     case Opcode::JumpCompareNumber:
     case Opcode::JumpCompareString:
-        if (IsEqual)
-            LearnValue(Block, Test.A, KnownValue::FromConstant(Proto.Constants[Test.Aux & 0xffffff]), Values);
-        return;
+        return LearnTest(KnownValue::FromConstant(Proto.Constants[Test.Aux & 0xffffff]));
     default:
         break;
     }
@@ -525,7 +528,10 @@ std::optional<bool> KnownValues::FindResult(unsigned Block, const ValueList &Val
 
     const auto &Left = Values[Instr.A];
     const bool ComparesRegisters = Instr.Op >= Opcode::JumpIfEqual && Instr.Op <= Opcode::JumpIfNotLess;
-    if (!TracksTests && !(Left.IsKnown() && (!ComparesRegisters || Values[Instr.Aux].IsKnown())))
+    const unsigned Last = Current.End - 1;
+    const bool TestsNewTable = Last > Current.First && Proto.Instructions[Last - 1].Op == Opcode::NewTable &&
+                               Proto.Instructions[Last - 1].A == Instr.A && HasPureTest(Instr.Op);
+    if (!TracksTests && !TestsNewTable && !(Left.IsKnown() && (!ComparesRegisters || Values[Instr.Aux].IsKnown())))
         return std::nullopt;
 
     std::optional<bool> Result;

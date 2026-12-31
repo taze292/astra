@@ -34,6 +34,9 @@ struct KnownValue
         Truthy,
         Falsy,
         NotNil,
+        NotBoolean,
+        NotNumber,
+        NotString,
         Unknown
     };
 
@@ -83,6 +86,7 @@ struct KnownValue
 
     std::optional<bool> Truth() const;
     KnownValue AfterTest(bool IsTrue) const;
+    KnownValue Opposite() const;
 };
 
 using ValueList = std::vector<KnownValue>;

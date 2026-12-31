@@ -178,18 +178,27 @@ private:
         return HasChanged;
     }
 
+    bool LoadsConstant(const CodeBlock &Block, unsigned End, unsigned Register) const
+    {
+        for (unsigned Node = End; Node-- > Block.First && Node + 2 >= End;)
+            if (const auto &Instr = Proto.Instructions[Node]; Instr.A == Register)
+                return Instr.Op == Opcode::LoadNumber || Instr.Op == Opcode::LoadConstant ||
+                       Instr.Op == Opcode::LoadBoolean || Instr.Op == Opcode::LoadNil;
+        return false;
+    }
+
     bool ComparesConstants(const CodeBlock &Block) const
     {
         const auto &Test = Proto.Instructions[Block.End - 1];
         const bool HasTwoSides = Test.Op >= Opcode::JumpIfEqual && Test.Op <= Opcode::JumpIfNotLess;
-        auto IsLoaded = [&](unsigned Register)
-        {
-            for (unsigned Node = Block.End - 1; Node-- > Block.First && Node + 3 >= Block.End;)
-                if (const auto &Instr = Proto.Instructions[Node]; Instr.A == Register)
-                    return Instr.Op == Opcode::LoadNumber || Instr.Op == Opcode::LoadConstant;
+        const unsigned Last = Block.End - 1;
+        if (HasTwoSides)
+            return LoadsConstant(Block, Last, Test.A) && LoadsConstant(Block, Last, Test.Aux);
+        if (Last == Block.First || !HasPureTest(Test.Op))
             return false;
-        };
-        return HasTwoSides && IsLoaded(Test.A) && IsLoaded(Test.Aux);
+        const auto &Choice = Proto.Instructions[Last - 1];
+        return (Choice.Op == Opcode::And || Choice.Op == Opcode::Or) && Choice.A == Test.A &&
+               LoadsConstant(Block, Last - 1, Choice.B) && LoadsConstant(Block, Last - 1, Choice.C);
     }
 
     bool IsLoopTest(unsigned Header, const KnownValues &Values) const

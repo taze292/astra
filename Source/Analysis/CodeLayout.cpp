@@ -67,6 +67,18 @@ bool HasBackwardJump(const Prototype &Proto)
                                });
 }
 
+// Compiled loops never start before the arguments are ready
+
+bool RepeatsStart(const Prototype &Proto, const EdgeList &Edges, const std::vector<int> &Dominators)
+{
+    if (Proto.Instructions.front().Op != Opcode::PrepareVarargs)
+        return false;
+    for (unsigned Node = 0; Node < Edges.size(); ++Node)
+        if (Dominators[Node] >= 0 && std::ranges::find(Edges[Node], 0u) != Edges[Node].end())
+            return true;
+    return false;
+}
+
 bool HasUnusualLayout(const EdgeList &Edges, const std::vector<int> &Dominators)
 {
     auto Dominates = [&](unsigned First, unsigned Node)
@@ -295,7 +307,8 @@ void RestoreFunction(Prototype &Proto, bool Simplifies, AnalysisBudget &Budget)
     auto Blocks = FindCodeBlocks(Proto);
     const auto Edges = FindBlockEdges(Proto, Blocks);
     const auto Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
-    if (!RunsMisplacedLoop(Proto, Blocks, Dominators) && !HasUnusualLayout(Edges, Dominators))
+    if (!RunsMisplacedLoop(Proto, Blocks, Dominators) && !RepeatsStart(Proto, Edges, Dominators) &&
+        !HasUnusualLayout(Edges, Dominators))
         return;
     if (!IsComplete(Proto, Blocks, Dominators))
         return;
