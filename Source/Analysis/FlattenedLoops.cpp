@@ -295,16 +295,11 @@ bool HasStateRegister(const Prototype &Proto, const std::vector<CodeBlock> &Bloc
 std::vector<unsigned> FindLoops(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, const EdgeList &Edges,
                                 const EdgeList &Sources, const std::vector<int> &Dominators, AnalysisBudget &Budget)
 {
-    auto Dominates = [&](unsigned First, unsigned Block)
-    {
-        while (Block != First && Block != 0)
-            Block = unsigned(Dominators[Block]);
-        return Block == First;
-    };
+    const DominatorTree Tree(Dominators);
     std::map<unsigned, std::vector<unsigned>> Ends;
     for (unsigned Block = 0; Block < Blocks.size(); ++Block)
         for (unsigned Next : Edges[Block])
-            if (Dominators[Block] >= 0 && Dominates(Next, Block))
+            if (Dominators[Block] >= 0 && Tree.Dominates(Next, Block))
                 Ends[Next].push_back(Block);
     if (Ends.empty())
         return {};

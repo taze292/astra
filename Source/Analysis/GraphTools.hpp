@@ -46,6 +46,22 @@ std::vector<unsigned> ReversePostorder(const Graph &Edges, unsigned Root, Analys
 template <typename Graph>
 std::vector<int> FindDominators(const Graph &Edges, const Graph &ReverseEdges, unsigned Root, AnalysisBudget &Budget);
 
+class DominatorTree
+{
+public:
+    DominatorTree() = default;
+    explicit DominatorTree(const std::vector<int> &Dominators);
+
+    bool Dominates(unsigned First, unsigned Node) const
+    {
+        return EnterOrder[First] <= EnterOrder[Node] && EnterOrder[Node] < ExitOrder[First];
+    }
+
+private:
+    std::vector<unsigned> EnterOrder;
+    std::vector<unsigned> ExitOrder;
+};
+
 struct GraphRegion
 {
     std::vector<unsigned> Nodes;

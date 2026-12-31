@@ -8,8 +8,6 @@ namespace Astra
 {
 namespace
 {
-constexpr unsigned None = ~0u;
-
 bool EndsStraightLine(const Instruction &Instr)
 {
     switch (Instr.Op)
@@ -86,7 +84,7 @@ ControlFlow::ControlFlow(const Prototype &Proto, std::size_t MaxCells, AnalysisB
     FindEdgesAndBlocks(Proto);
     Dominators = FindDominators(Successors, Predecessors, 0, Budget);
     PostDominators = FindDominators(Predecessors, Successors, Count, Budget);
-    NumberDominatorTree();
+    Tree = DominatorTree(Dominators);
     FindLiveRegisters(Proto, Budget);
 }
 
@@ -127,57 +125,6 @@ void ControlFlow::FindEdgesAndBlocks(const Prototype &Proto)
             ++Block;
         Blocks.push_back(Block);
     }
-}
-
-void ControlFlow::NumberDominatorTree()
-{
-    auto Count = unsigned(Dominators.size());
-    auto IsRoot = [&](unsigned Node)
-    {
-        return Dominators[Node] < 0 || unsigned(Dominators[Node]) == Node;
-    };
-
-    std::vector<unsigned> NextChild(Count, None);
-    std::vector<unsigned> NextSibling(Count, None);
-    for (unsigned Node = Count; Node-- > 0;)
-        if (!IsRoot(Node))
-        {
-            unsigned &First = NextChild[unsigned(Dominators[Node])];
-            NextSibling[Node] = First;
-            First = Node;
-        }
-
-    EnterOrder.resize(Count);
-    ExitOrder.resize(Count);
-    unsigned Clock = 0;
-    std::vector<unsigned> Stack;
-    for (unsigned Root = 0; Root < Count; ++Root)
-    {
-        if (!IsRoot(Root))
-            continue;
-
-        Stack.push_back(Root);
-        EnterOrder[Root] = Clock++;
-        while (!Stack.empty())
-        {
-            const unsigned Node = Stack.back();
-            const unsigned Child = NextChild[Node];
-            if (Child == None)
-            {
-                ExitOrder[Node] = Clock;
-                Stack.pop_back();
-                continue;
-            }
-            NextChild[Node] = NextSibling[Child];
-            EnterOrder[Child] = Clock++;
-            Stack.push_back(Child);
-        }
-    }
-}
-
-bool ControlFlow::Dominates(unsigned First, unsigned Node) const
-{
-    return EnterOrder[First] <= EnterOrder[Node] && EnterOrder[Node] < ExitOrder[First];
 }
 
 // Registers that are in use

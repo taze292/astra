@@ -28,14 +28,15 @@ public:
         return Dominators[Node] >= 0;
     }
 
-    bool Dominates(unsigned First, unsigned Node) const;
+    bool Dominates(unsigned First, unsigned Node) const
+    {
+        return Tree.Dominates(First, Node);
+    }
 
 private:
-    std::vector<unsigned> EnterOrder;
-    std::vector<unsigned> ExitOrder;
+    DominatorTree Tree;
 
     void FindEdgesAndBlocks(const Prototype &Proto);
-    void NumberDominatorTree();
     std::vector<RegisterSet> FindSharedRegisters(const Prototype &Proto, AnalysisBudget &Budget) const;
     void FindLiveRegisters(const Prototype &Proto, AnalysisBudget &Budget);
 };
