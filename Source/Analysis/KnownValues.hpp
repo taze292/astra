@@ -76,6 +76,7 @@ private:
     KnownValue ChooseValue(const Instruction &Instr, const KnownValue &Left, const KnownValue &Right) const;
     KnownValue FindValue(const Instruction &Instr, ValueList &Values) const;
     KnownValue Keep(const KnownValue &Value) const;
+    bool CanRunOtherCode(const Instruction &Instr, const ValueList &Values) const;
     void Reach(unsigned Block, const ValueList &Values);
     void Visit(unsigned Block);
 };

@@ -34,19 +34,22 @@ unsigned FollowJumps(const Prototype &Proto, unsigned Pc)
 bool CanBeSimplified(const Prototype &Proto)
 {
     RegisterSet Constants;
+    RegisterSet Tables;
     bool HasTest = false;
     for (const auto &Instr : Proto.Instructions)
     {
         HasTest |= IsConditionalJump(Instr.Op);
         if (IsPureCalculation(Instr) && Instr.Op != Opcode::Move && Instr.Op != Opcode::Not)
             Constants.set(Instr.A);
+        if (Instr.Op == Opcode::NewTable)
+            Tables.set(Instr.A);
     }
     if (!HasTest)
         return false;
     for (const auto &Instr : Proto.Instructions)
-        if ((Instr.Op == Opcode::Move || Instr.Op == Opcode::Not || IsNumberCalculation(Instr)) &&
+        if ((Instr.Op == Opcode::Move || Instr.Op == Opcode::Not || Instr.Op == Opcode::Length || IsNumberCalculation(Instr)) &&
             std::ranges::all_of(ReadRegisters(Instr, Proto),
-                                [&](unsigned Register) { return Constants.test(Register); }))
+                                [&](unsigned Register) { return Constants.test(Register) || (Instr.Op == Opcode::Length && Tables.test(Register)); }))
             Constants.set(Instr.A);
     return std::ranges::any_of(Proto.Instructions,
                                [&](const Instruction &Instr)

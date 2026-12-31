@@ -347,7 +347,7 @@ unsigned FindLoopExit(const FunctionState &Function, const LoopNodes &Loop)
     {
         Function.Program.Budget.Spend();
         const auto &Instr = Function.Proto.Instructions[Node];
-        if (!IsJump(Instr.Op) && !IsConditionalJump(Instr.Op))
+        if ((!IsJump(Instr.Op) && !IsConditionalJump(Instr.Op)) || !Function.Flow.IsReachable(Node))
             continue;
         unsigned Target = Function.NodeAt(unsigned(Instr.JumpTarget()));
         if (Target <= Finish)

@@ -213,7 +213,7 @@ void KnownValues::LearnValue(unsigned Block, unsigned Register, const KnownValue
             Values[Instr.B] = Value;
         break;
     }
-    if (!Captured[Register])
+    if (TracksTests || !Captured[Register])
         Values[Register] = Value;
 }
 
@@ -445,10 +445,35 @@ KnownValue KnownValues::FindValue(const Instruction &Instr, ValueList &Values) c
 
 void KnownValues::Execute(const Instruction &Instr, ValueList &Values) const
 {
+    const bool RunsOther = TracksTests && Captured.any() && CanRunOtherCode(Instr, Values);
     const KnownValue Result = FindValue(Instr, Values);
     for (unsigned Register : WrittenRegisters(Instr, Proto))
         if (Register < Registers)
-            Values[Register] = Captured[Register] ? KnownValue{Content::Unknown} : Result;
+            Values[Register] = Captured[Register] && !TracksTests ? KnownValue{Content::Unknown} : Result;
+    if (RunsOther)
+        for (unsigned Register = 0; Register < Registers; ++Register)
+            if (Captured[Register])
+                Values[Register] = {Content::Unknown};
+}
+
+// Calls and metamethods could change captured variables
+
+bool KnownValues::CanRunOtherCode(const Instruction &Instr, const ValueList &Values) const
+{
+    switch (Instr.Op)
+    {
+    case Opcode::NewClosure:
+    case Opcode::DuplicateClosure:
+    case Opcode::CloseUpvalues:
+    case Opcode::SetUpvalue:
+    case Opcode::Return:
+    case Opcode::Nop:
+    case Opcode::PrepareVarargs:
+    case Opcode::GetVarargs:
+        return false;
+    default:
+        return !HasPureTest(Instr.Op) && !IsJump(Instr.Op) && !CanSkip(Instr, Values);
+    }
 }
 
 bool KnownValues::CanSkip(const Instruction &Instr, const ValueList &Values) const
