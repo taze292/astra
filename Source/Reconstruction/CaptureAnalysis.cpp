@@ -60,13 +60,39 @@ unsigned BodyStart(const FunctionState &Function, unsigned Header)
     return Instr.Op == Opcode::GenericForLoop ? Function.NodeAt(unsigned(Instr.JumpTarget())) : Header;
 }
 
+// Places where captured variables start and end
+
+struct CapturePlaces
+{
+    std::vector<unsigned> Nodes;
+    std::vector<unsigned> Closes;
+    std::vector<unsigned> BlockEnds;
+
+    explicit CapturePlaces(const FunctionState &Function)
+    {
+        const auto &Instructions = Function.Proto.Instructions;
+        const auto &Blocks = Function.Flow.Blocks;
+        for (unsigned Node = 0; Node < Instructions.size(); ++Node)
+        {
+            const auto &Instr = Instructions[Node];
+            const bool IsClose = Instr.Op == Opcode::CloseUpvalues;
+            if (IsClose)
+                Closes.push_back(Node);
+            if (IsClose || !Instr.Captures.empty())
+                Nodes.push_back(Node);
+            if (Node + 1 == Instructions.size() || Blocks[Node + 1] != Blocks[Node])
+                BlockEnds.push_back(Node + 1);
+        }
+    }
+};
+
 // Checking one register
 
 class RegisterCheck
 {
 public:
-    RegisterCheck(const FunctionState &Function, unsigned Register)
-        : Function(Function), Instructions(Function.Proto.Instructions), Register(Register)
+    RegisterCheck(const FunctionState &Function, const CapturePlaces &Places, unsigned Register)
+        : Function(Function), Instructions(Function.Proto.Instructions), Places(Places), Register(Register)
     {
     }
 
@@ -74,7 +100,7 @@ public:
 
     bool CanBeLocal()
     {
-        for (unsigned Node = 0; Node < Instructions.size(); ++Node)
+        for (unsigned Node : Places.Nodes)
         {
             if (CapturesReference(Instructions[Node], Register) && !CheckCapture(Node))
                 return false;
@@ -93,15 +119,71 @@ private:
 
     const FunctionState &Function;
     const std::vector<Instruction> &Instructions;
+    const CapturePlaces &Places;
     const unsigned Register;
+
+    unsigned FindClose(unsigned Node, unsigned End) const
+    {
+        auto Next = std::ranges::lower_bound(Places.Closes, Node);
+        while (Next != Places.Closes.end() && *Next < End && !ClosesRegister(Instructions[*Next], Register))
+            ++Next;
+        return Next == Places.Closes.end() ? End : std::min(*Next, End);
+    }
+
+    bool IsReachedAgain(unsigned Start) const
+    {
+        const auto &Blocks = Function.Flow.Blocks;
+        std::vector<bool> IsSeen(Places.BlockEnds.size());
+        std::vector<unsigned> Pending;
+        std::size_t SeenNodes = 0;
+        bool IsAgain = false;
+        auto Follow = [&](unsigned Node, unsigned End)
+        {
+            const unsigned Close = FindClose(Node, End);
+            SeenNodes += Close - Node + (Close < End ? 1 : 0);
+            if (Close == End)
+                for (unsigned Next : Function.Flow.Successors[End - 1])
+                    if (Next < Instructions.size())
+                        Pending.push_back(Next);
+        };
+        if (Start + 1 == Places.BlockEnds[Blocks[Start]])
+            for (unsigned Next : Function.Flow.Successors[Start])
+            {
+                if (Next < Instructions.size())
+                    Pending.push_back(Next);
+            }
+        else
+            Follow(Start + 1, Places.BlockEnds[Blocks[Start]]);
+        while (!Pending.empty())
+        {
+            const unsigned Node = Pending.back();
+            Pending.pop_back();
+            const unsigned Block = Blocks[Node];
+            if (IsSeen[Block])
+                continue;
+            IsSeen[Block] = true;
+            if (Block != Blocks[Start])
+            {
+                Follow(Node, Places.BlockEnds[Block]);
+                continue;
+            }
+            const unsigned Close = FindClose(Node, Start + 1);
+            IsAgain = Close > Start;
+            SeenNodes += std::min(Close, Start) - Node + 1;
+        }
+        Function.Program.Budget.Spend(SeenNodes);
+        return IsAgain;
+    }
 
     bool CheckCapture(unsigned Start)
     {
+        if (!IsReachedAgain(Start))
+            return true;
+
         std::vector<bool> IsSeen(Instructions.size());
         const auto First = Function.Flow.Successors[Start];
         std::vector<unsigned> Pending(First.begin(), First.end());
         std::vector<Edge> Jumps;
-        bool IsCapturedAgain = false;
         bool IsWritten = false;
         while (!Pending.empty())
         {
@@ -110,12 +192,10 @@ private:
             if (Node >= Instructions.size() || IsSeen[Node])
                 continue;
             IsSeen[Node] = true;
-            Function.Program.Budget.Spend();
 
             const auto &Instr = Instructions[Node];
             if (ClosesRegister(Instr, Register))
                 continue;
-            IsCapturedAgain |= Node == Start;
             IsWritten |= Contains(WrittenRegisters(Instr, Function.Proto), Register);
             for (unsigned Next : Function.Flow.Successors[Node])
             {
@@ -124,7 +204,7 @@ private:
                     Jumps.push_back({Node, Next});
             }
         }
-        if (!IsCapturedAgain || !IsWritten)
+        if (!IsWritten)
             return true;
 
         Function.Program.Budget.Spend(Jumps.size());
@@ -183,9 +263,13 @@ CaptureAnalysis AnalyzeCaptures(const FunctionState &Function)
     if (!Function.Settings.NativeCaptures || Function.Settings.ForceStateMachine)
         return Result;
 
+    if (Result.BoxedRegisters.empty())
+        return Result;
+
+    const CapturePlaces Places(Function);
     for (unsigned Register : std::set<unsigned>(Result.BoxedRegisters))
     {
-        RegisterCheck Check(Function, Register);
+        RegisterCheck Check(Function, Places, Register);
         if (!Check.CanBeLocal())
             continue;
         Result.BoxedRegisters.erase(Register);
@@ -241,10 +325,14 @@ bool HasReusedCaptures(const FunctionState &Function)
     if (Function.SharedRegisters.empty())
         return false;
     for (unsigned Node = 0; Node < Function.Proto.Instructions.size(); ++Node)
+    {
+        if (Function.Proto.Instructions[Node].Op != Opcode::CloseUpvalues || !Function.Flow.IsReachable(Node))
+            continue;
         for (unsigned Register : Function.SharedRegisters)
-            if (Function.Flow.IsReachable(Node) && ClosesRegister(Function.Proto.Instructions[Node], Register) &&
+            if (ClosesRegister(Function.Proto.Instructions[Node], Register) &&
                 IsWrittenAfterClose(Function, Node, Register))
                 return true;
+    }
     return false;
 }
 }
