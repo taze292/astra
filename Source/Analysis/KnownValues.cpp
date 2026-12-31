@@ -450,6 +450,10 @@ void KnownValues::Execute(const Instruction &Instr, ValueList &Values) const
     for (unsigned Register : WrittenRegisters(Instr, Proto))
         if (Register < Registers)
             Values[Register] = Captured[Register] && !TracksTests ? KnownValue{Content::Unknown} : Result;
+    if (Instr.Op == Opcode::NumericForPrepare)
+        for (unsigned Register = Instr.A; Register < Instr.A + 2u; ++Register)
+            if (Values[Register].Kind != Content::Number)
+                Values[Register] = {Content::AnyNumber};
     if (RunsOther)
         for (unsigned Register = 0; Register < Registers; ++Register)
             if (Captured[Register])

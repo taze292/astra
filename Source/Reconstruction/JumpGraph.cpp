@@ -1,8 +1,10 @@
 #include "JumpGraph.hpp"
 
+#include "CodeBlocks.hpp"
 #include "ConditionBuilder.hpp"
 #include "ForLoopFinder.hpp"
 #include "InstructionTranslator.hpp"
+#include "KnownValues.hpp"
 #include "LoopAnalysis.hpp"
 #include "LoopStatements.hpp"
 #include "ValueBuilder.hpp"
@@ -61,6 +63,9 @@ private:
     std::vector<ForLoop> Loops;
     std::vector<unsigned> LoopBodies;
     std::map<unsigned, unsigned> LoopAt;
+
+    std::vector<CodeBlock> CodeBlocks;
+    std::optional<KnownValues> Known;
 
     unsigned BlockAt(unsigned Node)
     {
@@ -168,6 +173,27 @@ private:
         }
     }
 
+    LoopNumbers FindLoopNumbers(unsigned Node)
+    {
+        if (!Known)
+        {
+            CodeBlocks = FindCodeBlocks(Function.Proto);
+            Known.emplace(Function.Proto, CodeBlocks, Function.Program.Budget);
+            Known->Find();
+        }
+        const auto Current = std::ranges::find_if(CodeBlocks, [&](const CodeBlock &Block)
+                                                  { return Block.First <= Node && Node < Block.End; });
+        if (Current == CodeBlocks.end() || !Known->IsReached(unsigned(Current - CodeBlocks.begin())))
+            return {};
+        ValueList Values = Known->Before(unsigned(Current - CodeBlocks.begin()));
+        for (unsigned Earlier = Current->First; Earlier < Node; ++Earlier)
+            Known->Execute(Instructions[Earlier], Values);
+        const unsigned First = Instructions[Node].A;
+        const auto &Step = Values[First + 1];
+        return {Values[First].IsNumber() && Step.IsNumber() && Values[First + 2].IsNumber(),
+                Step.Kind == KnownValue::Content::Number ? Step.Number : 0};
+    }
+
     void ReadLoop(unsigned Node, JumpBlock &Block)
     {
         const auto &Instr = Instructions[Node];
@@ -198,9 +224,9 @@ private:
             if (Instr.Op == Opcode::GenericForLoop)
                 Block.Condition = ContinueGenericLoop(Function, Instr, Block.Statements);
             else if (IsPrepare)
-                Block.Condition = StartNumericLoop(Function, Instr, Block.Statements);
+                Block.Condition = StartNumericLoop(Function, Instr, FindLoopNumbers(Node), Block.Statements);
             else
-                Block.Condition = ContinueNumericLoop(Function, Instr, Block.Statements);
+                Block.Condition = ContinueNumericLoop(Function, Instr, FindLoopNumbers(Node), Block.Statements);
             Block.Target = BlockAt(IsPrepare ? Node + 1 : TargetNode(Instr));
             Block.Next = BlockAt(IsPrepare ? TargetNode(Instr) : Node + 1);
         }
