@@ -45,20 +45,30 @@ bool LoadsNumber(const Instruction &Instr, const Prototype &Proto)
            (Instr.Op == Opcode::LoadConstant && Proto.Constants[unsigned(Instr.D)].Kind == ConstantKind::Number);
 }
 
-std::optional<Constant> CounterConstant(const Instruction &Instr, const Prototype &Proto)
+CounterValue NumberValue(double Number)
+{
+    return {ConstantKind::Number, Number, {}, nullptr};
+}
+
+CounterValue ValueOf(const Constant &Source)
+{
+    return {Source.Kind, Source.Number, Source.Text, &Source};
+}
+
+std::optional<CounterValue> FindCounterValue(const Instruction &Instr, const Prototype &Proto)
 {
     switch (Instr.Op)
     {
     case Opcode::LoadNumber:
-        return MakeNumber(Instr.D);
+        return NumberValue(Instr.D);
     case Opcode::LoadConstant:
-        return Proto.Constants[unsigned(Instr.D)];
+        return ValueOf(Proto.Constants[unsigned(Instr.D)]);
     case Opcode::GetTableNumber:
     case Opcode::SetTableNumber:
-        return MakeNumber(Instr.C + 1);
+        return NumberValue(Instr.C + 1);
     case Opcode::GetTableString:
     case Opcode::SetTableString:
-        return Proto.Constants[Instr.Aux];
+        return ValueOf(Proto.Constants[Instr.Aux]);
     case Opcode::AddConstant:
     case Opcode::SubtractConstant:
     case Opcode::MultiplyConstant:
@@ -66,23 +76,27 @@ std::optional<Constant> CounterConstant(const Instruction &Instr, const Prototyp
     case Opcode::ModuloConstant:
     case Opcode::PowerConstant:
     case Opcode::FloorDivideConstant:
-        return Proto.Constants[Instr.C];
+        return ValueOf(Proto.Constants[Instr.C]);
     case Opcode::ConstantSubtract:
     case Opcode::ConstantDivide:
-        return Proto.Constants[Instr.B];
+        return ValueOf(Proto.Constants[Instr.B]);
     case Opcode::JumpCompareNumber:
     case Opcode::JumpCompareString:
-        return Proto.Constants[Instr.Aux & 0xffffff];
+        return ValueOf(Proto.Constants[Instr.Aux & 0xffffff]);
     default:
         return std::nullopt;
     }
 }
 
-bool IsSameConstant(const Constant &Left, const Constant &Right)
+bool IsSameValue(const CounterValue &Left, const CounterValue &Right)
 {
-    return Left.Kind == Right.Kind && Left.Text == Right.Text && Left.Number == Right.Number &&
-           Left.Vector == Right.Vector && Left.Integer == Right.Integer && Left.IsNegative == Right.IsNegative &&
-           Left.Index == Right.Index && Left.Entries == Right.Entries;
+    if (Left.Kind != Right.Kind || Left.Number != Right.Number || Left.Text != Right.Text)
+        return false;
+    if (!Left.Source || !Right.Source || Left.Source == Right.Source)
+        return true;
+    return Left.Source->Vector == Right.Source->Vector && Left.Source->Integer == Right.Source->Integer &&
+           Left.Source->IsNegative == Right.Source->IsNegative && Left.Source->Index == Right.Source->Index &&
+           Left.Source->Entries == Right.Source->Entries;
 }
 
 bool HasSameOperands(const Instruction &Left, const Instruction &Right, const Prototype &Proto)
@@ -496,41 +510,23 @@ private:
                 Other.Aux != First.Aux)
                 return false;
         }
-        const auto Value = CounterConstant(First, Proto);
-        return !Value || IsSameConstant(*Value, *Value);
+        const auto Value = FindCounterValue(First, Proto);
+        return !Value || IsSameValue(*Value, *Value);
     }
 
-    std::vector<Constant> ValuesAt(const UnrolledLoop &Loop, unsigned Offset) const
+    std::vector<CounterValue> ValuesAt(const UnrolledLoop &Loop, unsigned Offset) const
     {
-        std::vector<Constant> Values;
+        std::vector<CounterValue> Values;
+        Values.reserve(Loop.Rounds);
         for (unsigned Round = 0; Round < Loop.Rounds; ++Round)
-            if (auto Value = CounterConstant(Code[Loop.First + Offset + Round * Loop.Length], Proto))
+            if (auto Value = FindCounterValue(Code[Loop.First + Offset + Round * Loop.Length], Proto))
                 Values.push_back(*Value);
         return Values;
     }
 
-    static bool IsConstant(const std::vector<Constant> &Values)
+    static bool IsConstant(const std::vector<CounterValue> &Values)
     {
-        return std::ranges::all_of(Values, [&](const Constant &Value) { return IsSameConstant(Value, Values[0]); });
-    }
-
-    static std::optional<std::vector<double>> PossibleCounter(const std::vector<Constant> &Values)
-    {
-        std::vector<double> Numbers;
-        std::vector<std::string> Texts;
-        for (const auto &Value : Values)
-        {
-            Numbers.push_back(Value.Number);
-            Texts.push_back(Value.Text);
-        }
-        if (Values[0].Kind == ConstantKind::String)
-        {
-            auto Found = NumbersInTexts(Texts);
-            if (!Found)
-                return std::nullopt;
-            Numbers = std::move(*Found);
-        }
-        return IsCounter(Numbers) ? std::optional(Numbers) : std::nullopt;
+        return std::ranges::all_of(Values, [&](const CounterValue &Value) { return IsSameValue(Value, Values[0]); });
     }
 
     static unsigned Strangeness(const UnrolledLoop &Loop)
@@ -552,22 +548,22 @@ private:
 
     bool FindCounter(UnrolledLoop &Loop) const
     {
-        std::map<unsigned, std::vector<Constant>> Changing;
+        std::vector<ChangingValue> Changing;
         for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
         {
             if (IsSameInEveryRound(Loop, Offset))
                 continue;
             auto Values = ValuesAt(Loop, Offset);
             if (!Values.empty() && !IsConstant(Values))
-                Changing.emplace(Offset, std::move(Values));
+                Changing.emplace_back(Offset, Values);
         }
 
         std::vector<double> Usual;
         for (unsigned Round = 1; Round <= Loop.Rounds; ++Round)
             Usual.push_back(Round);
         std::vector<std::vector<double>> Counters;
-        for (const auto &[Offset, Values] : Changing)
-            if (auto Counter = PossibleCounter(Values))
+        for (const auto &Value : Changing)
+            if (auto Counter = Value.PossibleCounter())
                 Counters.push_back(std::move(*Counter));
         Counters.push_back(std::move(Usual));
         std::ranges::sort(Counters);
@@ -578,9 +574,13 @@ private:
         {
             Budget.Spend(Changing.size() * Loop.Rounds);
             UnrolledLoop Attempt{Loop.First, Loop.Length, Loop.Rounds, Counter, {}};
-            for (const auto &[Offset, Values] : Changing)
-                if (auto Formula = FindFormula(Values, Counter))
-                    Attempt.Formulas.emplace(Offset, std::move(*Formula));
+            for (const auto &Value : Changing)
+            {
+                auto Formula = Value.FindFormula(Counter);
+                if (!Formula)
+                    break;
+                Attempt.Formulas.emplace(Value.Offset, std::move(*Formula));
+            }
             if (Attempt.Formulas.size() != Changing.size())
                 continue;
             if (Loop.Counter.empty() || Strangeness(Attempt) < Strangeness(Loop))

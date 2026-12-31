@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace Astra
 {
@@ -29,12 +30,13 @@ double RunStep(double Value, const FormulaStep &Step)
     }
 }
 
-bool Gives(const CounterFormula &Formula, const std::vector<double> &Counter, const std::vector<double> &Wanted)
+bool Gives(std::initializer_list<FormulaStep> Steps, bool IsSquare, const std::vector<double> &Counter,
+           const std::vector<double> &Wanted)
 {
     for (std::size_t Round = 0; Round < Counter.size(); ++Round)
     {
-        double Value = Formula.IsSquare ? Counter[Round] * Counter[Round] : Counter[Round];
-        for (const auto &Step : Formula.Steps)
+        double Value = IsSquare ? Counter[Round] * Counter[Round] : Counter[Round];
+        for (const auto &Step : Steps)
             Value = RunStep(Value, Step);
         if (!IsSameNumber(Value, Wanted[Round]))
             return false;
@@ -42,50 +44,54 @@ bool Gives(const CounterFormula &Formula, const std::vector<double> &Counter, co
     return true;
 }
 
-FormulaStep Offset(double Number)
+FormulaStep AddOffset(double Number)
 {
     return Number < 0 ? FormulaStep{Opcode::SubtractConstant, -Number} : FormulaStep{Opcode::AddConstant, Number};
 }
 
-std::vector<CounterFormula> LikelyFormulas(const std::vector<double> &Counter, const std::vector<double> &Wanted)
+std::optional<CounterFormula> FindNumberFormula(const std::vector<double> &Counter, const std::vector<double> &Wanted)
 {
     const double First = Counter[0];
     const double Factor = (Wanted[1] - Wanted[0]) / (Counter[1] - First);
     const double Rest = Wanted[0] - Factor * First;
 
-    std::vector<CounterFormula> Formulas;
-    auto Add = [&](std::vector<FormulaStep> Steps, bool IsSquare = false)
+    std::optional<CounterFormula> Found;
+    auto Try = [&](std::initializer_list<FormulaStep> Steps, bool IsSquare = false)
     {
-        Formulas.push_back({std::move(Steps), IsSquare, false, {}, {}});
+        if (!Found && Gives(Steps, IsSquare, Counter, Wanted))
+            Found = {Steps, IsSquare, false, {}, {}};
     };
-    Add({});
-    Add({Offset(Wanted[0] - First)});
-    Add({{Opcode::ConstantSubtract, Wanted[0] + First}});
+    Try({});
+    Try({AddOffset(Wanted[0] - First)});
+    Try({{Opcode::ConstantSubtract, Wanted[0] + First}});
     for (std::size_t Round = 0; Round < 2; ++Round)
         if (Counter[Round] != 0 && Wanted[Round] != 0)
         {
-            Add({{Opcode::MultiplyConstant, Wanted[Round] / Counter[Round]}});
-            Add({{Opcode::DivideConstant, std::round(Counter[Round] / Wanted[Round])}});
+            Try({{Opcode::MultiplyConstant, Wanted[Round] / Counter[Round]}});
+            Try({{Opcode::DivideConstant, std::round(Counter[Round] / Wanted[Round])}});
         }
     if (Factor != 0)
     {
         const double Shift = Rest / Factor;
         if (std::abs(Shift) == 1)
-            Add({Offset(Shift), {Opcode::MultiplyConstant, Factor}});
-        Add({{Opcode::MultiplyConstant, Factor}, Offset(Rest)});
+            Try({AddOffset(Shift), {Opcode::MultiplyConstant, Factor}});
+        Try({{Opcode::MultiplyConstant, Factor}, AddOffset(Rest)});
         if (Factor < 0)
-            Add({{Opcode::MultiplyConstant, -Factor}, {Opcode::ConstantSubtract, Rest}});
+            Try({{Opcode::MultiplyConstant, -Factor}, {Opcode::ConstantSubtract, Rest}});
     }
-    Add({}, true);
-    return Formulas;
+    Try({}, true);
+    return Found;
 }
 
-std::optional<double> ReadWholeNumber(const std::string &Text)
+std::optional<double> ReadWholeNumber(std::string_view Text)
 {
     if (Text.empty() || Text.size() > 9 || (Text.size() > 1 && Text.front() == '0') ||
         !std::ranges::all_of(Text, [](char Letter) { return Letter >= '0' && Letter <= '9'; }))
         return std::nullopt;
-    return std::stod(Text);
+    unsigned Number = 0;
+    for (const char Digit : Text)
+        Number = Number * 10 + unsigned(Digit - '0');
+    return Number;
 }
 
 struct TextParts
@@ -94,7 +100,7 @@ struct TextParts
     std::size_t Suffix = 0;
 };
 
-TextParts SharedParts(const std::vector<std::string> &Texts)
+TextParts SharedParts(const std::vector<std::string_view> &Texts)
 {
     TextParts Parts{Texts[0].size(), Texts[0].size()};
     for (const auto &Text : Texts)
@@ -140,47 +146,54 @@ bool IsCounter(const std::vector<double> &Values)
     return true;
 }
 
-std::optional<std::vector<double>> NumbersInTexts(const std::vector<std::string> &Texts)
+ChangingValue::ChangingValue(unsigned Offset, const std::vector<CounterValue> &Values) : Offset(Offset)
 {
-    const TextParts Parts = SharedParts(Texts);
-    std::vector<double> Numbers;
-    for (const auto &Text : Texts)
+    auto HaveKind = [&](ConstantKind Kind)
     {
-        auto Number = ReadWholeNumber(Text.substr(Parts.Prefix, Text.size() - Parts.Prefix - Parts.Suffix));
-        if (!Number)
-            return std::nullopt;
-        Numbers.push_back(*Number);
-    }
-    return Numbers;
-}
-
-std::optional<CounterFormula> FindFormula(const std::vector<Constant> &Values, const std::vector<double> &Counter)
-{
-    auto HasKind = [&](ConstantKind Kind)
-    {
-        return std::ranges::all_of(Values, [&](const Constant &Value) { return Value.Kind == Kind; });
+        return std::ranges::all_of(Values, [&](const CounterValue &Value) { return Value.Kind == Kind; });
     };
-    if (HasKind(ConstantKind::Number))
-    {
-        std::vector<double> Wanted;
-        for (const auto &Value : Values)
-            Wanted.push_back(Value.Number);
-        for (const auto &Formula : LikelyFormulas(Counter, Wanted))
-            if (Gives(Formula, Counter, Wanted))
-                return Formula;
-        return std::nullopt;
-    }
-    if (!HasKind(ConstantKind::String))
-        return std::nullopt;
+    AreNumbers = HaveKind(ConstantKind::Number);
+    AreTexts = HaveKind(ConstantKind::String);
 
-    std::vector<std::string> Texts;
+    std::vector<double> Found;
+    Found.reserve(Values.size());
+    if (Values[0].Kind != ConstantKind::String)
+    {
+        for (const auto &Value : Values)
+            Found.push_back(Value.Number);
+        Numbers = std::move(Found);
+        return;
+    }
+
+    std::vector<std::string_view> Texts;
+    Texts.reserve(Values.size());
     for (const auto &Value : Values)
         Texts.push_back(Value.Text);
-    if (NumbersInTexts(Texts) != Counter)
-        return std::nullopt;
     const TextParts Parts = SharedParts(Texts);
-    return CounterFormula{
-        {}, false, true, Texts[0].substr(0, Parts.Prefix), Texts[0].substr(Texts[0].size() - Parts.Suffix)};
+    for (const auto Text : Texts)
+    {
+        const auto Number = ReadWholeNumber(Text.substr(Parts.Prefix, Text.size() - Parts.Prefix - Parts.Suffix));
+        if (!Number)
+            return;
+        Found.push_back(*Number);
+    }
+    Numbers = std::move(Found);
+    Prefix = Texts[0].substr(0, Parts.Prefix);
+    Suffix = Texts[0].substr(Texts[0].size() - Parts.Suffix);
+}
+
+std::optional<std::vector<double>> ChangingValue::PossibleCounter() const
+{
+    return Numbers && IsCounter(*Numbers) ? Numbers : std::nullopt;
+}
+
+std::optional<CounterFormula> ChangingValue::FindFormula(const std::vector<double> &Counter) const
+{
+    if (AreNumbers)
+        return FindNumberFormula(Counter, *Numbers);
+    if (!AreTexts || Numbers != Counter)
+        return std::nullopt;
+    return CounterFormula{{}, false, true, Prefix, Suffix};
 }
 
 // Writing the calculation
