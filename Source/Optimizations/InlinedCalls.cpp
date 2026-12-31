@@ -66,6 +66,8 @@ public:
         : Parsed(Parsed), MaxCells(MaxCells), Budget(Budget), Flows(Parsed.Prototypes.size()),
           Sites(Parsed, [this](unsigned Prototype) -> const ControlFlow & { return FlowOf(Prototype); })
     {
+        for (const auto &Proto : Parsed.Prototypes)
+            Shared.push_back(SharedRegisters(Proto));
         for (unsigned Prototype = 0; Prototype < Parsed.Prototypes.size(); ++Prototype)
             if (CanBeInlined(Prototype))
                 Helpers[Sites.SiteOf(Prototype).Creator].push_back(DescribeHelper(Prototype));
@@ -102,6 +104,7 @@ private:
     AnalysisBudget &Budget;
     std::vector<std::unique_ptr<ControlFlow>> Flows;
     ClosureSites Sites;
+    std::vector<RegisterSet> Shared;
     std::map<unsigned, std::vector<Helper>> Helpers;
 
     const ControlFlow &FlowOf(unsigned Prototype)
@@ -116,11 +119,11 @@ private:
     {
         const auto &Proto = Parsed.Prototypes[Prototype];
         const auto &Site = Sites.SiteOf(Prototype);
-        if (Site.Count != 1 || Proto.IsVararg || Proto.StackSize > MaxHelperStack || SharedRegisters(Proto).any())
+        if (Site.Count != 1 || Proto.IsVararg || Proto.StackSize > MaxHelperStack || Shared[Prototype].any())
             return false;
         const auto &Creator = Parsed.Prototypes[Site.Creator];
         const unsigned Register = Creator.Instructions[Site.Node].A;
-        return IsLocalFunction(Creator, Site.Node, Register) && !SharedRegisters(Creator).test(Register);
+        return IsLocalFunction(Creator, Site.Node, Register) && !Shared[Site.Creator].test(Register);
     }
 
     static bool IsLocalFunction(const Prototype &Creator, unsigned Node, unsigned Register)
@@ -255,7 +258,7 @@ private:
             if (Node < End || !FlowOf(Caller).IsReachable(Node) || !IsReachableFrom(Candidate, Caller, Node))
                 continue;
             FunctionMatcher Matcher(Body{Parsed.Prototypes[Candidate.Prototype], FlowOf(Candidate.Prototype)},
-                                    Body{Proto, FlowOf(Caller)}, SharedRegisters(Proto),
+                                    Body{Proto, FlowOf(Caller)}, Shared[Caller],
                                     Sites.FindUpvalues(Candidate.Prototype, Caller, Node), Budget);
             if (auto Call = Matcher.MatchAt(Node))
             {
@@ -293,7 +296,7 @@ private:
             {
                 Upvalues = Sources;
                 Matcher.emplace(Body{HelperProto, FlowOf(Candidate.Prototype)}, Body{Proto, FlowOf(Caller)},
-                                SharedRegisters(Proto), std::move(Sources), Budget);
+                                Shared[Caller], std::move(Sources), Budget);
             }
             for (unsigned Back = 0; Back <= MaxStartSteps && Back <= Node; ++Back)
             {
@@ -334,7 +337,7 @@ private:
         if (!IsFull || Call.Arguments.empty() || Call.Arguments.back().Source != Argument::Kind::Register)
             return std::nullopt;
         const unsigned Register = Call.Arguments.back().Register;
-        if (FlowOf(Caller).LiveIn[Call.End].test(Register) || SharedRegisters(Proto).test(Register))
+        if (FlowOf(Caller).LiveIn[Call.End].test(Register) || Shared[Caller].test(Register))
             return std::nullopt;
         for (unsigned Node = Call.First; Node-- > 0;)
         {

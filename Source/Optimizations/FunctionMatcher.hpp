@@ -132,7 +132,7 @@ private:
     std::map<NodePair, std::set<int>> Joined;
     std::map<NodePair, ReturnPoint> Returns;
     std::vector<Position> Pending;
-    std::vector<bool> IsCovered;
+    std::vector<unsigned> CoveredNodes;
     std::map<unsigned, ParameterUse> UnknownParameters;
     std::vector<Constant> LikelyValues;
 
@@ -193,8 +193,9 @@ private:
     bool IsCalleeLine(unsigned CallerNode) const;
     bool IsFollowedByCallee(unsigned End) const;
     unsigned FinalTarget(unsigned Node) const;
-    bool IsClosed(unsigned First, unsigned End, const std::vector<bool> &Covered) const;
-    bool HasSameFinalUpvalues(const std::vector<ReturnPoint> &Points, const std::vector<bool> &Covered);
+    bool IsClosed(unsigned First, const std::vector<bool> &IsCovered) const;
+    bool HasSameFinalUpvalues(const std::vector<ReturnPoint> &Points, unsigned First,
+                              const std::vector<bool> &IsCovered);
     bool FindResults(InlinedCall &Call, const std::vector<ReturnPoint> &Points, const std::vector<unsigned> &Changed);
     bool FindArguments(InlinedCall &Call) const;
 };

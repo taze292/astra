@@ -195,7 +195,7 @@ bool FunctionMatcher::Run(unsigned First)
     Visited.clear();
     Returns.clear();
     Pending.clear();
-    IsCovered.assign(Caller.Proto.Instructions.size(), false);
+    CoveredNodes.clear();
     Joined.clear();
     UnknownParameters.clear();
     LikelyValues.clear();
@@ -218,7 +218,7 @@ bool FunctionMatcher::Run(unsigned First)
         if (!Advance(std::move(Current)))
             return false;
     }
-    return !Returns.empty() && (IsSilent || std::ranges::find(IsCovered, true) != IsCovered.end());
+    return !Returns.empty() && (IsSilent || !CoveredNodes.empty());
 }
 
 bool FunctionMatcher::Advance(Position Current)
@@ -250,9 +250,8 @@ bool FunctionMatcher::Advance(Position Current)
         const auto OldBindings = Bindings;
         if (RunQuietly(Caller, Matched.Caller, Matched.CallerNode, &Path) && ReadBoth(Matched, Wanted, Found))
         {
-            for (unsigned Node : Path)
-                IsCovered[Node] = true;
-            IsCovered[Matched.CallerNode] = true;
+            CoveredNodes.insert(CoveredNodes.end(), Path.begin(), Path.end());
+            CoveredNodes.push_back(Matched.CallerNode);
             const auto Known = Visited.find({Matched.CalleeNode, Matched.CallerNode});
             if (!HasSameUpvalues(Matched) || (Known != Visited.end() && !HasSameReadyFields(Known->second, Matched)))
                 return false;
@@ -892,8 +891,17 @@ bool FunctionMatcher::IsFollowedByCallee(unsigned End) const
 
 std::optional<InlinedCall> FunctionMatcher::EndAt(unsigned First, unsigned End)
 {
+    auto IsInside = [&](unsigned Node)
+    {
+        return Node >= First && Node < End;
+    };
+    if (!std::ranges::all_of(CoveredNodes, IsInside))
+        return std::nullopt;
+
+    std::vector<bool> IsCovered(End - First);
+    for (unsigned Node : CoveredNodes)
+        IsCovered[Node - First] = true;
     std::vector<ReturnPoint> Points;
-    auto Covered = IsCovered;
     std::set<unsigned> LastNodes;
     for (const auto &[Nodes, Point] : Returns)
     {
@@ -902,11 +910,13 @@ std::optional<InlinedCall> FunctionMatcher::EndAt(unsigned First, unsigned End)
         LastNodes.insert(Point.At.CallerNode - 1);
         if (!RunToEnd(Points.back().At, First, End, Path))
             return std::nullopt;
+        if (!std::ranges::all_of(Path, IsInside))
+            return std::nullopt;
         for (unsigned Node : Path)
-            Covered[Node] = true;
+            IsCovered[Node - First] = true;
         LastNodes.insert(Path.begin(), Path.end());
     }
-    if (!IsClosed(First, End, Covered) || !HasSameFinalUpvalues(Points, Covered))
+    if (!IsClosed(First, IsCovered) || !HasSameFinalUpvalues(Points, First, IsCovered))
         return std::nullopt;
 
     RegisterSet Written, WrittenEarly;
@@ -916,7 +926,7 @@ std::optional<InlinedCall> FunctionMatcher::EndAt(unsigned First, unsigned End)
     for (unsigned Node = First; Node < End; ++Node)
     {
         const auto &Instr = Caller.Proto.Instructions[Node];
-        if (!Covered[Node])
+        if (!IsCovered[Node - First])
             continue;
         Call.OperationCount += IsQuiet(Instr.Op) || Instr.Op == Opcode::Return ? 0 : 1;
         for (unsigned Register : WrittenRegisters(Instr, Caller.Proto))
@@ -991,14 +1001,18 @@ unsigned FunctionMatcher::FinalTarget(unsigned Node) const
     return Node;
 }
 
-bool FunctionMatcher::IsClosed(unsigned First, unsigned End, const std::vector<bool> &Covered) const
+bool FunctionMatcher::IsClosed(unsigned First, const std::vector<bool> &IsCovered) const
 {
-    for (unsigned Node = 0; Node < Covered.size(); ++Node)
+    const unsigned End = First + unsigned(IsCovered.size());
+    for (unsigned Node = First; Node < End; ++Node)
     {
-        const bool IsInside = Node >= First && Node < End;
-        if (Covered[Node] != IsInside && (!IsInside || Caller.Flow.IsReachable(Node)))
-            return false;
-        if (!IsInside || Node == First || !Covered[Node])
+        if (!IsCovered[Node - First])
+        {
+            if (Caller.Flow.IsReachable(Node))
+                return false;
+            continue;
+        }
+        if (Node == First)
             continue;
         for (unsigned Before : Caller.Flow.Predecessors[Node])
             if ((Before < First || Before >= End) && Caller.Flow.IsReachable(Before))
@@ -1007,7 +1021,8 @@ bool FunctionMatcher::IsClosed(unsigned First, unsigned End, const std::vector<b
     return true;
 }
 
-bool FunctionMatcher::HasSameFinalUpvalues(const std::vector<ReturnPoint> &Points, const std::vector<bool> &Covered)
+bool FunctionMatcher::HasSameFinalUpvalues(const std::vector<ReturnPoint> &Points, unsigned First,
+                                           const std::vector<bool> &IsCovered)
 {
     std::set<unsigned> Shared;
     for (std::size_t Index = 0; Index < Upvalues.size(); ++Index)
@@ -1025,10 +1040,10 @@ bool FunctionMatcher::HasSameFinalUpvalues(const std::vector<ReturnPoint> &Point
                 if (!IsSame(Point.At.Callee.Upvalues[Index], Point.At.Caller.Values[Upvalues[Index].Index]) &&
                     Point.At.Callee.Upvalues[Index] != UpvalueStarts[Index])
                     return false;
-    for (unsigned Node = 0; Node < Covered.size(); ++Node)
+    for (unsigned Offset = 0; Offset < IsCovered.size(); ++Offset)
     {
-        const auto &Instr = Caller.Proto.Instructions[Node];
-        if (Covered[Node] && Instr.Op == Opcode::SetUpvalue && !Shared.contains(Instr.B))
+        const auto &Instr = Caller.Proto.Instructions[First + Offset];
+        if (IsCovered[Offset] && Instr.Op == Opcode::SetUpvalue && !Shared.contains(Instr.B))
             return false;
     }
     return true;
