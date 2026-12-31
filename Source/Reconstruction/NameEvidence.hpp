@@ -111,7 +111,7 @@ private:
     std::vector<Callback> Callbacks;
     std::vector<unsigned> WriteCounts;
     std::unordered_map<unsigned, std::set<std::string>> Members;
-    std::set<std::string> OwnMembers;
+    std::set<std::string, std::less<>> OwnMembers;
     std::map<unsigned, std::vector<unsigned>> Parameters;
     std::map<unsigned, unsigned> Functions;
     std::unordered_map<std::string, std::vector<Method>> Methods;

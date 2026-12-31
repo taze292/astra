@@ -306,7 +306,7 @@ private:
     {
         if (!Program.Settings.InferMemberNames)
             return;
-        std::map<unsigned, std::set<std::string>> MembersByRoot;
+        std::map<unsigned, std::set<std::string_view>> MembersByRoot;
         for (const auto &[SymbolId, Members] : Evidence.Members)
             MembersByRoot[Find(SymbolId)].insert(Members.begin(), Members.end());
         std::set<unsigned> TableRoots;
@@ -316,12 +316,9 @@ private:
         {
             if (TableRoots.contains(Root))
                 continue;
-            const RobloxType Type = FindTypeByMembers(
-                [&](std::string_view Member)
-                {
-                    const std::string Name(Member);
-                    return Members.contains(Name) && !Evidence.OwnMembers.contains(Name);
-                });
+            const RobloxType Type =
+                FindTypeByMembers([&](std::string_view Member)
+                                  { return Members.contains(Member) && !Evidence.OwnMembers.contains(Member); });
             if (Type.Score >= LikelyType)
                 Choose(Root, std::string(Type.Name), NameSource::Members);
         }
