@@ -32,7 +32,7 @@ std::map<unsigned, std::string> WriteLocators(ProgramState &Program)
     return Result;
 }
 
-std::string ReplacePlaceholders(const std::string &Source, const std::vector<Symbol> &Symbols,
+std::string ReplacePlaceholders(const std::string &Source, const BlockList<Symbol> &Symbols,
                                 const std::map<unsigned, std::string> &Locators, std::size_t MaxOutputBytes)
 {
     std::string Output;

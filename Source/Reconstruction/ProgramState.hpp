@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnalysisBudget.hpp"
+#include "BlockList.hpp"
 #include "Bytecode.hpp"
 #include "ClassMembers.hpp"
 #include "ExportGraph.hpp"
@@ -57,7 +58,7 @@ public:
     AnalysisBudget Budget;
     Result Output;
 
-    std::vector<Symbol> Symbols;
+    BlockList<Symbol> Symbols;
     std::vector<ClassInfo> Classes;
     std::set<std::string> GlobalNames;
     std::set<std::string> MethodNames;

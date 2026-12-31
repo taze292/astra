@@ -91,7 +91,7 @@ public:
     }
 
 private:
-    const std::vector<Symbol> &Symbols;
+    const BlockList<Symbol> &Symbols;
     std::map<unsigned, std::vector<const Statement *>> Assignments;
     SymbolMap<unsigned> ReadCounts;
     std::set<unsigned> IsKept;
