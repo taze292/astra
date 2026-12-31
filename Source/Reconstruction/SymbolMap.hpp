@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace Astra
@@ -47,8 +48,9 @@ private:
 
     std::size_t SlotOf(unsigned SymbolId) const
     {
+        constexpr std::uint64_t Spread = 0x9e3779b97f4a7c15;
         const std::size_t Mask = Places.size() - 1;
-        std::size_t Slot = SymbolId & Mask;
+        std::size_t Slot = ((SymbolId * Spread) >> 32) & Mask;
         while (Places[Slot] != 0 && Entries[Places[Slot] - 1].SymbolId != SymbolId)
             Slot = (Slot + 1) & Mask;
         return Slot;
