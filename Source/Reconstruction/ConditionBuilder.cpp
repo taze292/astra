@@ -80,11 +80,26 @@ BranchTest ConditionBuilder::Build(unsigned Node, unsigned Limit)
 
 // Tests with statements between them
 
+unsigned ConditionBuilder::FindLastTest(int Target) const
+{
+    const auto Count = unsigned(Proto.Instructions.size());
+    const int TargetNode = Target < 0 ? -1 : Proto.InstructionAt(unsigned(Target));
+    if (TargetNode < 0)
+        return Count;
+    unsigned Last = 0;
+    for (unsigned Source : Flow.Predecessors[unsigned(TargetNode)])
+        Last = std::max(Last, Source);
+    return Last;
+}
+
 std::optional<SeparatedTest> ConditionBuilder::FindSeparatedTest(unsigned FirstNode, int Target, unsigned Limit) const
 {
     unsigned Node = FirstNode;
+    const unsigned LastTest = FindLastTest(Target);
     while (Node < Limit)
     {
+        if (Node > LastTest)
+            return std::nullopt;
         const auto &Instr = Proto.Instructions[Node];
         if (IsConditionalJump(Instr.Op) && (Instr.JumpTarget() == Target || int(Instr.NextPc) == Target))
             break;

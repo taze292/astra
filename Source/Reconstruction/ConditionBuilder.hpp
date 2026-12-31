@@ -58,6 +58,7 @@ private:
     const ControlFlow &Flow;
 
     std::optional<Test> ReadTest(unsigned Node, unsigned Limit, const std::vector<Test> &Earlier);
+    unsigned FindLastTest(int Target) const;
     std::optional<SeparatedTest> FindSeparatedTest(unsigned FirstNode, int Target, unsigned Limit) const;
     std::optional<std::string> WriteTests(const std::vector<Test> &Tests, const CompleteTests &Complete) const;
 };
