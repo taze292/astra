@@ -2,6 +2,7 @@
 
 #include "ExpressionText.hpp"
 #include "Placeholders.hpp"
+#include "SymbolMap.hpp"
 
 #include <algorithm>
 #include <map>
@@ -34,15 +35,14 @@ public:
 
 private:
     FunctionState &Function;
-    std::unordered_map<unsigned, unsigned> ReadCounts;
+    SymbolMap<unsigned> ReadCounts;
     std::unordered_map<unsigned, std::vector<const Statement *>> Assignments;
     std::queue<const Statement *> Pending;
     std::set<const Statement *> Unused;
 
     void AddStatement(const Statement &Current)
     {
-        for (unsigned SymbolId : FindSymbols(Current.Text))
-            ++ReadCounts[SymbolId];
+        ForEachSymbolIn(Current.Text, [&](unsigned SymbolId) { ++ReadCounts[SymbolId]; });
         if (Current.Kind != StatementKind::Assign || !Current.IsPure || Current.Targets.empty())
             return;
         Pending.push(&Current);
@@ -93,7 +93,7 @@ public:
 private:
     const std::vector<Symbol> &Symbols;
     std::map<unsigned, std::vector<const Statement *>> Assignments;
-    std::unordered_map<unsigned, unsigned> ReadCounts;
+    SymbolMap<unsigned> ReadCounts;
     std::set<unsigned> IsKept;
     std::set<unsigned> Numbers;
 
@@ -102,9 +102,12 @@ private:
         IsKept.insert(Current.OuterVariables.begin(), Current.OuterVariables.end());
         const bool IsSimple = Current.Kind == StatementKind::Assign && Current.Targets.size() == 1 &&
                               Current.Body.empty() && Current.Fields.empty() && !Current.HasAllValues;
-        for (unsigned SymbolId : FindSymbols(Current.Text))
-            if (!IsSimple || SymbolId != Current.Targets[0])
-                ++ReadCounts[SymbolId];
+        ForEachSymbolIn(Current.Text,
+                        [&](unsigned SymbolId)
+                        {
+                            if (!IsSimple || SymbolId != Current.Targets[0])
+                                ++ReadCounts[SymbolId];
+                        });
         if (!IsSimple)
         {
             IsKept.insert(Current.Targets.begin(), Current.Targets.end());
@@ -149,7 +152,7 @@ private:
 
     bool IsDead(unsigned SymbolId, const std::vector<const Statement *> &Writes) const
     {
-        if (IsKept.contains(SymbolId) || ReadCounts.contains(SymbolId))
+        if (IsKept.contains(SymbolId) || ReadCounts.Find(SymbolId))
             return false;
         const std::string &First = Writes.front()->Text;
         const bool IsNamedConstant =

@@ -1,6 +1,7 @@
 #include "TypeNames.hpp"
 
 #include "RegisterUse.hpp"
+#include "SymbolMap.hpp"
 
 #include <queue>
 
@@ -102,8 +103,8 @@ unsigned ResultType(const Instruction &Instr, const Prototype &Proto)
 void FindTypeNames(FunctionState &Function)
 {
     const auto &Proto = Function.Proto;
-    std::map<unsigned, unsigned> Types;
-    std::map<unsigned, std::vector<unsigned>> Copies;
+    SymbolMap<unsigned> Types;
+    SymbolMap<std::vector<unsigned>> Copies;
     std::queue<unsigned> Pending;
     auto AddTypes = [&](unsigned SymbolId, unsigned Added)
     {
@@ -135,12 +136,13 @@ void FindTypeNames(FunctionState &Function)
     {
         unsigned SymbolId = Pending.front();
         Pending.pop();
-        for (unsigned Copy : Copies[SymbolId])
-            AddTypes(Copy, Types[SymbolId]);
+        if (const auto *Targets = Copies.Find(SymbolId))
+            for (unsigned Copy : *Targets)
+                AddTypes(Copy, Types[SymbolId]);
     }
 
-    for (const auto &[SymbolId, Known] : Types)
-        if (std::string Name = TypeName(Known); !Name.empty())
+    for (const auto &[SymbolId, Known] : Types.Entries)
+        if (const std::string_view Name = TypeName(Known); !Name.empty())
             Function.Program.Symbols[SymbolId].TypeName = Name;
     for (unsigned SymbolId : Function.SharedSymbols)
         if (Function.Program.Symbols[SymbolId].IsBoxed)

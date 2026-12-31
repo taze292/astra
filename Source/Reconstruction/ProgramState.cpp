@@ -50,8 +50,9 @@ void ProgramState::SetName(unsigned SymbolId, std::string Name, bool KeepSpellin
     auto &Target = Symbols[SymbolId];
     Target.OriginalName = Name;
     if (IsNumberedName(Name, "Value"))
-        Name = "Value" + std::to_string(++NumberedValues);
-    Target.Name = KeepSpelling && IsIdentifier(Name) ? Name : ToPascalCase(Name);
+        Target.Name = "Value" + std::to_string(++NumberedValues);
+    else
+        Target.Name = KeepSpelling && IsIdentifier(Name) ? Name : ToPascalCase(Name);
     Target.KeepSpelling = KeepSpelling;
     Target.IsDebugName = false;
 }

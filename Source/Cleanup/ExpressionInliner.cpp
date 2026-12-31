@@ -72,7 +72,7 @@ private:
     ProgramState &Program;
     VariableUses &Uses;
 
-    std::unordered_map<unsigned, unsigned> OuterWrites;
+    SymbolMap<unsigned> OuterWrites;
 
     void CleanInnerLists(StatementList &List)
     {
@@ -128,8 +128,9 @@ private:
 
     bool HasOneValue(unsigned SymbolId) const
     {
-        const bool IsGiven = Program.Symbols[SymbolId].IsParameter && !Uses.LoopVariables.contains(SymbolId);
-        return Uses.WriteCount(SymbolId) + IsGiven <= 1;
+        const auto Found = Uses.CountsOf(SymbolId);
+        const bool IsGiven = Program.Symbols[SymbolId].IsParameter && !Found.IsLoopVariable;
+        return Found.Writes + IsGiven <= 1;
     }
 
     bool ReplaceCopy(StatementEditor &List, std::size_t Index)
@@ -161,7 +162,7 @@ private:
                               ReplaceAll(Inner.Text, TargetText, SourceText);
                               std::replace(Inner.OuterVariables.begin(), Inner.OuterVariables.end(), Target, *Source);
                           });
-        Uses.Reads[*Source] += Expected - 1;
+        Uses.Counts[*Source].Reads += Expected - 1;
         if (Copy.IsCaptured)
         {
             Program.Symbols[*Source].IsCaptured = true;
@@ -179,7 +180,7 @@ private:
             return Variable.IsParameter || Variable.Owner != Function.Id;
         if (HasOneValue(Source))
         {
-            if (Uses.LoopVariables.contains(Source))
+            if (Uses.CountsOf(Source).IsLoopVariable)
                 return true;
             for (std::size_t Earlier = 0; Earlier < Index; ++Earlier)
                 if (HasTarget(List[Earlier], Source))
@@ -188,8 +189,8 @@ private:
 
         if (Variable.Owner != Function.Id || Copy.IsCaptured || Variable.IsCaptured)
             return false;
-        auto Outer = OuterWrites.find(Source);
-        unsigned Found = Outer == OuterWrites.end() ? 0 : Outer->second;
+        const unsigned *Outer = OuterWrites.Find(Source);
+        unsigned Found = Outer ? *Outer : 0;
         for (std::size_t Earlier = 0; Earlier < Index && Found < WriteCount; ++Earlier)
             Found += CountWrites(List[Earlier], Source);
         return Found == WriteCount;
@@ -306,8 +307,9 @@ private:
         if (!IsTemporary(Program.Symbols[Target]) || NestingDepth(Current.Text) >= MaxInlineNesting)
             return false;
         List[Index + 1].Text = Current.IsCall ? LimitToOneValue(Current.Text) : Current.Text;
-        --Uses.Writes[Target];
-        --Uses.Reads[Target];
+        auto &Counts = Uses.Counts[Target];
+        --Counts.Writes;
+        --Counts.Reads;
         List.Remove(Index);
         return true;
     }
