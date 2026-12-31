@@ -486,6 +486,20 @@ private:
 
     // The counter
 
+    bool IsSameInEveryRound(const UnrolledLoop &Loop, unsigned Offset) const
+    {
+        const auto &First = Code[Loop.First + Offset];
+        for (unsigned Node = Loop.First + Offset + Loop.Length; Node < Loop.End(); Node += Loop.Length)
+        {
+            const auto &Other = Code[Node];
+            if (Other.Op != First.Op || Other.B != First.B || Other.C != First.C || Other.D != First.D ||
+                Other.Aux != First.Aux)
+                return false;
+        }
+        const auto Value = CounterConstant(First, Proto);
+        return !Value || IsSameConstant(*Value, *Value);
+    }
+
     std::vector<Constant> ValuesAt(const UnrolledLoop &Loop, unsigned Offset) const
     {
         std::vector<Constant> Values;
@@ -541,6 +555,8 @@ private:
         std::map<unsigned, std::vector<Constant>> Changing;
         for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
         {
+            if (IsSameInEveryRound(Loop, Offset))
+                continue;
             auto Values = ValuesAt(Loop, Offset);
             if (!Values.empty() && !IsConstant(Values))
                 Changing.emplace(Offset, std::move(Values));
