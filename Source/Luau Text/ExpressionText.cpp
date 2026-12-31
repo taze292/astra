@@ -4,6 +4,7 @@
 #include "Placeholders.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <string_view>
@@ -194,13 +195,29 @@ std::size_t FindClosingBracket(const std::string &Text, std::size_t Start)
     return std::string::npos;
 }
 
+static std::size_t FindBracketOrQuote(const std::string &Text, std::size_t Index)
+{
+    static constexpr std::string_view Wanted = "\"'()[]{}";
+    static constexpr auto IsWanted = []
+    {
+        std::array<bool, 256> Found{};
+        for (const char Letter : Wanted)
+            Found[static_cast<unsigned char>(Letter)] = true;
+        return Found;
+    }();
+    constexpr std::size_t NearbyLetters = 16;
+    for (const std::size_t End = std::min(Text.size(), Index + NearbyLetters); Index < End; ++Index)
+        if (IsWanted[static_cast<unsigned char>(Text[Index])])
+            return Index;
+    return Text.find_first_of(Wanted, Index);
+}
+
 unsigned NestingDepth(const std::string &Text)
 {
-    constexpr std::string_view Interesting = "\"'()[]{}";
     unsigned Depth = 0;
     unsigned Deepest = 0;
-    for (std::size_t Index = Text.find_first_of(Interesting); Index < Text.size();
-         Index = Text.find_first_of(Interesting, Index + 1))
+    for (std::size_t Index = FindBracketOrQuote(Text, 0); Index < Text.size();
+         Index = FindBracketOrQuote(Text, Index + 1))
     {
         if (IsQuote(Text[Index]))
             Index = FindStringEnd(Text, Index);
