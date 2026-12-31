@@ -64,7 +64,8 @@ class CallFinder
 public:
     CallFinder(const Chunk &Parsed, std::size_t MaxCells, AnalysisBudget &Budget)
         : Parsed(Parsed), MaxCells(MaxCells), Budget(Budget), Flows(Parsed.Prototypes.size()),
-          Sites(Parsed, [this](unsigned Prototype) -> const ControlFlow & { return FlowOf(Prototype); })
+          Sites(Parsed, [this](unsigned Prototype) -> const ControlFlow & { return FlowOf(Prototype); }),
+          Constants(Parsed.Prototypes)
     {
         for (const auto &Proto : Parsed.Prototypes)
             Shared.push_back(SharedRegisters(Proto));
@@ -105,6 +106,7 @@ private:
     std::vector<std::unique_ptr<ControlFlow>> Flows;
     ClosureSites Sites;
     std::vector<RegisterSet> Shared;
+    ConstantNumbers Constants;
     std::map<unsigned, std::vector<Helper>> Helpers;
 
     const ControlFlow &FlowOf(unsigned Prototype)
@@ -259,7 +261,7 @@ private:
                 continue;
             FunctionMatcher Matcher(Body{Parsed.Prototypes[Candidate.Prototype], FlowOf(Candidate.Prototype)},
                                     Body{Proto, FlowOf(Caller)}, Shared[Caller],
-                                    Sites.FindUpvalues(Candidate.Prototype, Caller, Node), Budget);
+                                    Sites.FindUpvalues(Candidate.Prototype, Caller, Node), Constants, Budget);
             if (auto Call = Matcher.MatchAt(Node))
             {
                 End = Call->End;
@@ -296,7 +298,7 @@ private:
             {
                 Upvalues = Sources;
                 Matcher.emplace(Body{HelperProto, FlowOf(Candidate.Prototype)}, Body{Proto, FlowOf(Caller)},
-                                Shared[Caller], std::move(Sources), Budget);
+                                Shared[Caller], std::move(Sources), Constants, Budget);
             }
             for (unsigned Back = 0; Back <= MaxStartSteps && Back <= Node; ++Back)
             {

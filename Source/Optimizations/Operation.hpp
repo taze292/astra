@@ -43,6 +43,19 @@ struct Operation
     bool IsBranch = false;
     bool IsInverted = false;
     unsigned Target = None;
+
+    void Clear()
+    {
+        Kind = Opcode::Nop;
+        Inputs.clear();
+        Detail.clear();
+        Fields.clear();
+        Outputs.clear();
+        Count = 0;
+        IsBranch = false;
+        IsInverted = false;
+        Target = None;
+    }
 };
 
 Opcode GeneralKind(Opcode Op);

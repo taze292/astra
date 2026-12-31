@@ -60,7 +60,7 @@ class FunctionMatcher
 {
 public:
     FunctionMatcher(Body Callee, Body Caller, RegisterSet SharedRegisters, std::vector<UpvalueSource> Upvalues,
-                    AnalysisBudget &Budget);
+                    ConstantNumbers &Constants, AnalysisBudget &Budget);
 
     std::optional<InlinedCall> MatchAt(unsigned First);
 
@@ -121,8 +121,7 @@ private:
     AnalysisBudget &Budget;
 
     MatchValues Values;
-    std::vector<int> UpvalueStarts;
-    std::vector<int> CallerUpvalueStarts;
+    Position Start;
     std::map<unsigned, Guess> Guesses;
     unsigned Attempts = 0;
     unsigned Steps = 0;
@@ -136,6 +135,12 @@ private:
     std::map<unsigned, ParameterUse> UnknownParameters;
     std::vector<Constant> LikelyValues;
 
+    Operation Wanted;
+    Operation Found;
+    Registers OldCaller;
+    std::vector<Binding> OldBindings;
+    std::vector<unsigned> Path;
+
     // Trying values for parameters
 
     static ParameterUse UseIn(Opcode Kind);
@@ -146,17 +151,18 @@ private:
     // Running both functions
 
     bool Run(unsigned First);
-    bool Advance(Position Current);
+    bool Advance(Position &Current);
+    bool CanMatchNext(const Position &Current) const;
     bool RunQuietly(const Body &Code, Registers &State, unsigned &Node, std::vector<unsigned> *CallerPath);
     bool RunOnce(const Body &Code, Registers &State, unsigned &Node, std::vector<unsigned> *CallerPath);
-    bool ReadBoth(const Position &Current, Operation &Wanted, Operation &Found);
-    bool AddReturn(Position Current);
+    bool ReadBoth(const Position &Current);
+    bool AddReturn(Position &Current);
     bool RunTogether(Position &Current, const Operation &Left, const Operation &Right);
     bool FollowBoth(Position &Current, const Operation &Left, const Operation &Right);
     bool RunKnown(Position &Current, const Operation &Left);
     bool RunKnownLoop(Position &Current, const Operation &Left);
     std::optional<bool> KnownBranch(const Operation &Branch) const;
-    bool HasSameLine(const Position &Current) const;
+    bool HasSameLine(unsigned CalleeNode, unsigned CallerNode) const;
     bool HasSameUpvalues(const Position &Current);
     void ForgetSharedValues(Position &Current);
 
@@ -181,7 +187,14 @@ private:
 
     // Joining paths
 
-    bool ShouldContinue(Position &Current);
+    enum class Arrival
+    {
+        New,
+        Changed,
+        Known
+    };
+
+    Arrival Arrive(const Position &Current);
     bool Join(Position &Known, const Position &Current);
 
     // Finding the end

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 namespace Astra
 {
@@ -11,7 +12,7 @@ namespace
 {
 constexpr std::uint32_t NotEqualBit = 1u << 31;
 
-const Constant *NameConstant(const Instruction &Instr, const Prototype &Proto)
+std::optional<unsigned> NameIndex(const Instruction &Instr)
 {
     switch (Instr.Op)
     {
@@ -19,17 +20,14 @@ const Constant *NameConstant(const Instruction &Instr, const Prototype &Proto)
     case Opcode::SetGlobal:
     case Opcode::GetTableString:
     case Opcode::SetTableString:
+    case Opcode::NameCall:
+        return Instr.Aux;
     case Opcode::GetUserdataString:
     case Opcode::SetUserdataString:
-    case Opcode::NameCall:
     case Opcode::NameCallUserdata:
-        return &Proto.Constants[Instr.Aux &
-                                (Instr.Op == Opcode::GetUserdataString || Instr.Op == Opcode::SetUserdataString ||
-                                         Instr.Op == Opcode::NameCallUserdata
-                                     ? 0xffffu
-                                     : 0xffffffffu)];
+        return Instr.Aux & 0xffffu;
     default:
-        return nullptr;
+        return std::nullopt;
     }
 }
 
@@ -73,13 +71,13 @@ public:
             return Use(State.Values[A], State.Values[B], State.Values[C]);
         case Opcode::GetTableString:
         case Opcode::GetUserdataString:
-            return Use(State.Values[B], ConstantValue(*NameConstant(Instr, Proto))) && Give(A);
+            return Use(State.Values[B], ConstantValue(*NameIndex(Instr))) && Give(A);
         case Opcode::SetTableString:
         case Opcode::SetUserdataString:
-            return Use(State.Values[A], State.Values[B], ConstantValue(*NameConstant(Instr, Proto)));
+            return Use(State.Values[A], State.Values[B], ConstantValue(*NameIndex(Instr)));
         case Opcode::NameCall:
         case Opcode::NameCallUserdata:
-            return Use(State.Values[B], ConstantValue(*NameConstant(Instr, Proto))) && Give(A);
+            return Use(State.Values[B], ConstantValue(*NameIndex(Instr))) && Give(A);
         case Opcode::AddConstant:
         case Opcode::SubtractConstant:
         case Opcode::MultiplyConstant:
@@ -87,16 +85,16 @@ public:
         case Opcode::ModuloConstant:
         case Opcode::PowerConstant:
         case Opcode::FloorDivideConstant:
-            return Use(State.Values[B], ConstantValue(Proto.Constants[C])) && Give(A);
+            return Use(State.Values[B], ConstantValue(C)) && Give(A);
         case Opcode::ConstantSubtract:
         case Opcode::ConstantDivide:
-            return Use(ConstantValue(Proto.Constants[B]), State.Values[C]) && Give(A);
+            return Use(ConstantValue(B), State.Values[C]) && Give(A);
         case Opcode::Negate:
         case Opcode::Length:
             return Use(State.Values[B]) && Give(A);
         case Opcode::GetGlobal:
         case Opcode::SetGlobal:
-            Result.Detail = NameConstant(Instr, Proto)->Text;
+            Result.Detail = Proto.Constants[*NameIndex(Instr)].Text;
             return Instr.Op == Opcode::GetGlobal ? Give(A) : Use(State.Values[A]);
         case Opcode::GetImport:
             Result.Detail = ImportName(Instr, Proto);
@@ -110,8 +108,7 @@ public:
             return Give(A);
         case Opcode::DuplicateTable:
             for (const auto &[Key, Value] : Proto.Constants[unsigned(Instr.D)].Entries)
-                Result.Fields.push_back({ConstantValue(Proto.Constants[Key]),
-                                         Value < 0 ? MatchValues::Unknown : ConstantValue(Proto.Constants[Value])});
+                Result.Fields.push_back({ConstantValue(Key), Value < 0 ? MatchValues::Unknown : ConstantValue(Value)});
             return Give(A);
         case Opcode::SetList:
             Use(State.Values[A]);
@@ -145,9 +142,9 @@ private:
         return Values.FromConstant(MakeNumber(Number));
     }
 
-    int ConstantValue(const Constant &Value)
+    int ConstantValue(unsigned Index)
     {
-        return Values.FromConstant(Value);
+        return Values.FromConstant(Proto, Index);
     }
 
     template <typename... Inputs> bool Use(Inputs... Added)
@@ -226,12 +223,12 @@ private:
                 Compared.Index = Instr.Aux & 1;
             }
             Result.IsInverted = (Instr.Aux & NotEqualBit) != 0;
-            return Use(State.Values[A], ConstantValue(Compared));
+            return Use(State.Values[A], Values.FromConstant(Compared));
         }
         case Opcode::JumpCompareNumber:
         case Opcode::JumpCompareString:
             Result.IsInverted = (Instr.Aux & NotEqualBit) != 0;
-            return Use(State.Values[A], ConstantValue(Proto.Constants[Instr.Aux & 0xffffff]));
+            return Use(State.Values[A], ConstantValue(Instr.Aux & 0xffffff));
         case Opcode::NumericForPrepare:
         case Opcode::NumericForLoop:
             UseRange(A, A + 3);
@@ -350,8 +347,8 @@ std::size_t OperationKey(const Instruction &Instr, const Prototype &Proto)
     std::size_t Key = std::size_t(GeneralKind(Instr.Op)) * KindWeight;
     if (Instr.Op == Opcode::GetImport)
         return Key + std::hash<std::string>()(ImportName(Instr, Proto));
-    if (const auto *Name = NameConstant(Instr, Proto); Name && Instr.Op != Opcode::SetGlobal)
-        return Key + std::hash<std::string>()(Name->Text);
+    if (const auto Name = NameIndex(Instr); Name && Instr.Op != Opcode::SetGlobal)
+        return Key + std::hash<std::string>()(Proto.Constants[*Name].Text);
     return Key;
 }
 
@@ -364,6 +361,7 @@ unsigned CreatedPrototype(const Instruction &Instr, const Prototype &Proto)
 bool ReadOperation(const Prototype &Proto, unsigned Node, const Registers &State, MatchValues &Values,
                    Operation &Result)
 {
+    Result.Clear();
     return OperationReader(Proto, Proto.Instructions[Node], State, Values, Result).Read();
 }
 }

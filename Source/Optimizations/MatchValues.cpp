@@ -3,11 +3,47 @@
 #include "CodeEditor.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
 namespace Astra
 {
+// Numbers for constants
+
+ConstantNumbers::ConstantNumbers(const std::vector<Prototype> &Prototypes)
+    : Prototypes(Prototypes), KnownIn(Prototypes.size())
+{
+}
+
+unsigned ConstantNumbers::Of(const Constant &Value)
+{
+    const auto Next = unsigned(Constants.size());
+    const auto [Found, IsNew] = [&]
+    {
+        if (Value.Kind != ConstantKind::Number)
+        {
+            const auto Added = Others.try_emplace(ConstantKey(Value), Next);
+            return std::pair(Added.first->second, Added.second);
+        }
+        const auto Added = Numbers.try_emplace(std::bit_cast<std::uint64_t>(Value.Number), Next);
+        return std::pair(Added.first->second, Added.second);
+    }();
+    if (IsNew)
+        Constants.push_back(Value);
+    return Found;
+}
+
+unsigned ConstantNumbers::Of(const Prototype &Proto, unsigned Index)
+{
+    auto &Known = KnownIn[std::size_t(&Proto - Prototypes.data())];
+    if (Known.empty())
+        Known.assign(Proto.Constants.size(), 0);
+    if (Known[Index] == 0)
+        Known[Index] = Of(Proto.Constants[Index]) + 1;
+    return Known[Index] - 1;
+}
+
 // Values
 
 int MatchValues::New()
@@ -17,10 +53,12 @@ int MatchValues::New()
 
 int MatchValues::FromConstant(const Constant &Value)
 {
-    auto [Found, IsNew] = KnownConstants.try_emplace(ConstantKey(Value), Next);
-    if (IsNew)
-        Constants.emplace(Next++, Value);
-    return Found->second;
+    return LastConstant - int(Constants.Of(Value));
+}
+
+int MatchValues::FromConstant(const Prototype &Proto, unsigned Index)
+{
+    return LastConstant - int(Constants.Of(Proto, Index));
 }
 
 int MatchValues::FromTerm(Opcode Op, int Left, int Right)
@@ -35,12 +73,13 @@ int MatchValues::FromTerm(Opcode Op, int Left, int Right)
 
 const Constant *MatchValues::ConstantOf(int Value) const
 {
-    auto Found = Constants.find(Value);
-    return Found == Constants.end() ? nullptr : &Found->second;
+    return Value <= LastConstant ? &Constants.At(unsigned(LastConstant - Value)) : nullptr;
 }
 
 const MatchValues::Term *MatchValues::TermOf(int Value) const
 {
+    if (Value < FirstOther)
+        return nullptr;
     auto Found = Terms.find(Value);
     return Found == Terms.end() ? nullptr : &Found->second;
 }

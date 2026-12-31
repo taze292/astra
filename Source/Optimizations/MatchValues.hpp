@@ -2,6 +2,8 @@
 
 #include "Bytecode.hpp"
 
+#include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <string>
@@ -10,9 +12,32 @@
 
 namespace Astra
 {
+class ConstantNumbers
+{
+public:
+    explicit ConstantNumbers(const std::vector<Prototype> &Prototypes);
+
+    unsigned Of(const Constant &Value);
+    unsigned Of(const Prototype &Proto, unsigned Index);
+
+    const Constant &At(unsigned Number) const
+    {
+        return Constants[Number];
+    }
+
+private:
+    const std::vector<Prototype> &Prototypes;
+    std::deque<Constant> Constants;
+    std::unordered_map<std::uint64_t, unsigned> Numbers;
+    std::unordered_map<std::string, unsigned> Others;
+    std::vector<std::vector<unsigned>> KnownIn;
+};
+
 class MatchValues
 {
 public:
+    explicit MatchValues(ConstantNumbers &Constants) : Constants(Constants) {}
+
     static constexpr int Unknown = -1;
 
     static int AtStart(unsigned Register)
@@ -49,6 +74,7 @@ public:
 
     int New();
     int FromConstant(const Constant &Value);
+    int FromConstant(const Prototype &Proto, unsigned Index);
     int FromTerm(Opcode Op, int Left, int Right);
 
     const Constant *ConstantOf(int Value) const;
@@ -58,9 +84,10 @@ private:
     static constexpr int FirstParameter = 256;
     static constexpr int FirstOther = 512;
 
+    static constexpr int LastConstant = -2;
+
+    ConstantNumbers &Constants;
     int Next = FirstOther;
-    std::unordered_map<std::string, int> KnownConstants;
-    std::unordered_map<int, Constant> Constants;
     std::map<std::tuple<Opcode, int, int>, int> KnownTerms;
     std::unordered_map<int, Term> Terms;
 };

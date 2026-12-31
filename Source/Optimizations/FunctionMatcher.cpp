@@ -47,10 +47,19 @@ FunctionMatcher::ParameterUse FunctionMatcher::UseIn(Opcode Kind)
 }
 
 FunctionMatcher::FunctionMatcher(Body Callee, Body Caller, RegisterSet SharedRegisters,
-                                 std::vector<UpvalueSource> Upvalues, AnalysisBudget &Budget)
+                                 std::vector<UpvalueSource> Upvalues, ConstantNumbers &Constants,
+                                 AnalysisBudget &Budget)
     : Callee(Callee), Caller(Caller), SharedRegisters(SharedRegisters), Upvalues(std::move(Upvalues)),
-      IsSilent(IsSilentFunction(Callee.Proto)), Budget(Budget)
+      IsSilent(IsSilentFunction(Callee.Proto)), Budget(Budget), Values(Constants)
 {
+    Start.Callee.Values.assign(Callee.Proto.StackSize, MatchValues::Unknown);
+    for (unsigned Index = 0; Index < Callee.Proto.ParameterCount; ++Index)
+        Start.Callee.Values[Index] = MatchValues::Parameter(Index);
+    for (unsigned Register = 0; Register < Caller.Proto.StackSize; ++Register)
+        Start.Caller.Values.push_back(MatchValues::AtStart(Register));
+
+    auto &CallerUpvalueStarts = Start.Caller.Upvalues;
+    auto &UpvalueStarts = Start.Callee.Upvalues;
     for (unsigned Index = 0; Index < Caller.Proto.UpvalueCount; ++Index)
         CallerUpvalueStarts.push_back(Values.New());
     for (const auto &Source : this->Upvalues)
@@ -200,28 +209,21 @@ bool FunctionMatcher::Run(unsigned First)
     UnknownParameters.clear();
     LikelyValues.clear();
 
-    Position Start;
-    Start.Callee.Values.assign(Callee.Proto.StackSize, MatchValues::Unknown);
-    for (unsigned Index = 0; Index < Callee.Proto.ParameterCount; ++Index)
-        Start.Callee.Values[Index] = MatchValues::Parameter(Index);
-    for (unsigned Register = 0; Register < Caller.Proto.StackSize; ++Register)
-        Start.Caller.Values.push_back(MatchValues::AtStart(Register));
-    Start.Callee.Upvalues = UpvalueStarts;
-    Start.Caller.Upvalues = CallerUpvalueStarts;
-    Start.CallerNode = First;
-    Pending.push_back(std::move(Start));
-
+    Position Current = Start;
+    Current.CallerNode = First;
+    if (!Advance(Current))
+        return false;
     while (!Pending.empty())
     {
-        Position Current = std::move(Pending.back());
+        Current = std::move(Pending.back());
         Pending.pop_back();
-        if (!Advance(std::move(Current)))
+        if (!Advance(Current))
             return false;
     }
     return !Returns.empty() && (IsSilent || !CoveredNodes.empty());
 }
 
-bool FunctionMatcher::Advance(Position Current)
+bool FunctionMatcher::Advance(Position &Current)
 {
     while (true)
     {
@@ -231,11 +233,11 @@ bool FunctionMatcher::Advance(Position Current)
         if (!RunQuietly(Callee, Current.Callee, Current.CalleeNode, nullptr))
             return false;
         if (Callee.Proto.Instructions[Current.CalleeNode].Op == Opcode::Return)
-            return AddReturn(std::move(Current));
+            return AddReturn(Current);
 
         if (!Current.ReadyFields.empty())
         {
-            Operation Next;
+            Operation &Next = Wanted;
             bool IsUsed = false;
             if (!ReadOperation(Callee.Proto, Current.CalleeNode, Current.Callee, Values, Next) ||
                 !UseReadyField(Current, Next, IsUsed) || !HidesReadyTables(Current, Next))
@@ -244,29 +246,42 @@ bool FunctionMatcher::Advance(Position Current)
                 continue;
         }
 
-        Position Matched = Current;
-        std::vector<unsigned> Path;
-        Operation Wanted, Found;
-        const auto OldBindings = Bindings;
-        if (RunQuietly(Caller, Matched.Caller, Matched.CallerNode, &Path) && ReadBoth(Matched, Wanted, Found))
+        if (CanMatchNext(Current))
         {
-            CoveredNodes.insert(CoveredNodes.end(), Path.begin(), Path.end());
-            CoveredNodes.push_back(Matched.CallerNode);
-            const auto Known = Visited.find({Matched.CalleeNode, Matched.CallerNode});
-            if (!HasSameUpvalues(Matched) || (Known != Visited.end() && !HasSameReadyFields(Known->second, Matched)))
-                return false;
-            if (!ShouldContinue(Matched))
-                return true;
-            Current = Visited.at({Matched.CalleeNode, Matched.CallerNode});
-            if (!ReadBoth(Current, Wanted, Found) || !HasSameUpvalues(Current) || !RunTogether(Current, Wanted, Found))
-                return false;
-            if (Wanted.IsBranch)
-                return FollowBoth(Current, Wanted, Found);
-            continue;
+            Path.clear();
+            OldCaller = Current.Caller;
+            OldBindings = Bindings;
+            const unsigned OldNode = Current.CallerNode;
+            if (RunQuietly(Caller, Current.Caller, Current.CallerNode, &Path) && ReadBoth(Current))
+            {
+                CoveredNodes.insert(CoveredNodes.end(), Path.begin(), Path.end());
+                CoveredNodes.push_back(Current.CallerNode);
+                const NodePair Nodes{Current.CalleeNode, Current.CallerNode};
+                const auto Known = Visited.find(Nodes);
+                if (!HasSameUpvalues(Current) ||
+                    (Known != Visited.end() && !HasSameReadyFields(Known->second, Current)))
+                    return false;
+                const Arrival Result = Arrive(Current);
+                if (Result == Arrival::Known)
+                    return true;
+                if (Result == Arrival::Changed)
+                {
+                    Current = Known->second;
+                    if (!ReadBoth(Current) || !HasSameUpvalues(Current))
+                        return false;
+                }
+                if (!RunTogether(Current, Wanted, Found))
+                    return false;
+                if (Wanted.IsBranch)
+                    return FollowBoth(Current, Wanted, Found);
+                continue;
+            }
+            std::swap(Current.Caller, OldCaller);
+            std::swap(Bindings, OldBindings);
+            Current.CallerNode = OldNode;
         }
 
-        Bindings = OldBindings;
-        Operation Known;
+        Operation &Known = Wanted;
         if (!ReadOperation(Callee.Proto, Current.CalleeNode, Current.Callee, Values, Known))
             return false;
         for (int Input : Known.Inputs)
@@ -283,21 +298,34 @@ bool FunctionMatcher::Advance(Position Current)
     }
 }
 
-bool FunctionMatcher::ReadBoth(const Position &Current, Operation &Wanted, Operation &Found)
+bool FunctionMatcher::CanMatchNext(const Position &Current) const
 {
-    Wanted = {};
-    Found = {};
-    return ReadOperation(Callee.Proto, Current.CalleeNode, Current.Callee, Values, Wanted) &&
-           ReadOperation(Caller.Proto, Current.CallerNode, Current.Caller, Values, Found) && HasSameLine(Current) &&
-           Wanted.Kind == Found.Kind && Wanted.Detail == Found.Detail && HasSameFields(Wanted, Found) &&
-           HasSameInputs(Wanted, Found);
+    const auto &Code = Caller.Proto.Instructions;
+    unsigned Node = Current.CallerNode;
+    for (unsigned Step = 0; Step < MaxQuietSteps && Node < Code.size(); ++Step)
+    {
+        const auto &Instr = Code[Node];
+        if (!IsQuiet(Instr.Op))
+            return GeneralKind(Instr.Op) == GeneralKind(Callee.Proto.Instructions[Current.CalleeNode].Op) &&
+                   HasSameLine(Current.CalleeNode, Node);
+        Node = Instr.JumpTarget() >= 0 && !IsFastCall(Instr.Op) ? TargetNode(Caller.Proto, Instr) : Node + 1;
+    }
+    return false;
 }
 
-bool FunctionMatcher::AddReturn(Position Current)
+bool FunctionMatcher::ReadBoth(const Position &Current)
+{
+    return ReadOperation(Callee.Proto, Current.CalleeNode, Current.Callee, Values, Wanted) &&
+           ReadOperation(Caller.Proto, Current.CallerNode, Current.Caller, Values, Found) &&
+           HasSameLine(Current.CalleeNode, Current.CallerNode) && Wanted.Kind == Found.Kind &&
+           Wanted.Detail == Found.Detail && HasSameFields(Wanted, Found) && HasSameInputs(Wanted, Found);
+}
+
+bool FunctionMatcher::AddReturn(Position &Current)
 {
     if (!Current.ReadyFields.empty())
         return false;
-    if (!ShouldContinue(Current))
+    if (Arrive(Current) == Arrival::Known)
         return true;
     const NodePair Nodes{Current.CalleeNode, Current.CallerNode};
     const auto &Instr = Callee.Proto.Instructions[Current.CalleeNode];
@@ -364,10 +392,10 @@ bool FunctionMatcher::RunOnce(const Body &Code, Registers &State, unsigned &Node
         Set(Values.FromConstant(MakeNumber(Instr.D)));
         break;
     case Opcode::LoadConstant:
-        Set(Values.FromConstant(Code.Proto.Constants[unsigned(Instr.D)]));
+        Set(Values.FromConstant(Code.Proto, unsigned(Instr.D)));
         break;
     case Opcode::LoadConstantExtended:
-        Set(Values.FromConstant(Code.Proto.Constants[Instr.Aux]));
+        Set(Values.FromConstant(Code.Proto, Instr.Aux));
         break;
     case Opcode::GetUpvalue:
         Set(State.Upvalues[Instr.B]);
@@ -396,7 +424,7 @@ bool FunctionMatcher::RunOnce(const Body &Code, Registers &State, unsigned &Node
     case Opcode::AndConstant:
     case Opcode::OrConstant:
         Choose(Instr.Op == Opcode::AndConstant ? Opcode::And : Opcode::Or, State.Values[Instr.B],
-               Values.FromConstant(Code.Proto.Constants[Instr.C]));
+               Values.FromConstant(Code.Proto, Instr.C));
         break;
     default:
         break;
@@ -577,12 +605,12 @@ std::optional<bool> FunctionMatcher::KnownBranch(const Operation &Branch) const
     return IsTrue ? std::optional(*IsTrue != Branch.IsInverted) : std::nullopt;
 }
 
-bool FunctionMatcher::HasSameLine(const Position &Current) const
+bool FunctionMatcher::HasSameLine(unsigned CalleeNode, unsigned CallerNode) const
 {
     if (Callee.Proto.Lines.empty() || Caller.Proto.Lines.empty())
         return true;
-    const unsigned Left = LineOf(Callee.Proto, Current.CalleeNode);
-    const unsigned Right = LineOf(Caller.Proto, Current.CallerNode);
+    const unsigned Left = LineOf(Callee.Proto, CalleeNode);
+    const unsigned Right = LineOf(Caller.Proto, CallerNode);
     return Left == Right || Left == 0 || Right == 0;
 }
 
@@ -747,12 +775,12 @@ bool FunctionMatcher::AreSame(const std::vector<int> &Left, const std::vector<in
 
 bool FunctionMatcher::HasSameInputs(const Operation &Left, const Operation &Right)
 {
-    const auto OldBindings = Bindings;
+    if (Left.Kind != Opcode::JumpIfEqual)
+        return AreSame(Left.Inputs, Right.Inputs);
+    const auto Before = Bindings;
     if (AreSame(Left.Inputs, Right.Inputs))
         return true;
-    if (Left.Kind != Opcode::JumpIfEqual)
-        return false;
-    Bindings = OldBindings;
+    Bindings = Before;
     return AreSame(Left.Inputs, {Right.Inputs[1], Right.Inputs[0]});
 }
 
@@ -764,11 +792,13 @@ void FunctionMatcher::Confirm(int Value, bool IsProof)
 
 // Joining paths
 
-bool FunctionMatcher::ShouldContinue(Position &Current)
+FunctionMatcher::Arrival FunctionMatcher::Arrive(const Position &Current)
 {
     const NodePair Nodes{Current.CalleeNode, Current.CallerNode};
     auto [Known, IsNew] = Visited.try_emplace(Nodes, Current);
-    return IsNew || Join(Known->second, Current);
+    if (IsNew)
+        return Arrival::New;
+    return Join(Known->second, Current) ? Arrival::Changed : Arrival::Known;
 }
 
 bool FunctionMatcher::Join(Position &Known, const Position &Current)
@@ -1038,7 +1068,7 @@ bool FunctionMatcher::HasSameFinalUpvalues(const std::vector<ReturnPoint> &Point
         if (Upvalues[Index].Where == UpvalueSource::Place::Register)
             for (const auto &Point : Points)
                 if (!IsSame(Point.At.Callee.Upvalues[Index], Point.At.Caller.Values[Upvalues[Index].Index]) &&
-                    Point.At.Callee.Upvalues[Index] != UpvalueStarts[Index])
+                    Point.At.Callee.Upvalues[Index] != Start.Callee.Upvalues[Index])
                     return false;
     for (unsigned Offset = 0; Offset < IsCovered.size(); ++Offset)
     {
