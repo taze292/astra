@@ -5,6 +5,7 @@
 #include "RegisterUse.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -156,17 +157,11 @@ bool HasEffect(const Instruction &Instr)
 class LoopFinder
 {
 public:
-    LoopFinder(const Prototype &Proto, const std::vector<LineRange> &OtherFunctions, AnalysisBudget &Budget)
-        : Proto(Proto), OtherFunctions(OtherFunctions), Budget(Budget), Code(Proto.Instructions),
-          Count(unsigned(Proto.Instructions.size()))
+    LoopFinder(const Chunk &Parsed, unsigned Prototype, const FunctionLines &Functions, AnalysisBudget &Budget)
+        : Prototype(Prototype), Proto(Parsed.Prototypes[Prototype]), Functions(Functions), Budget(Budget),
+          Code(Proto.Instructions), Count(unsigned(Proto.Instructions.size()))
     {
-        for (unsigned Node = 0; Node < Count; ++Node)
-        {
-            Targets.push_back(IsFastCall(Code[Node].Op) ? None : TargetNode(Proto, Code[Node]));
-            if (Targets[Node] != None)
-                Sources[Targets[Node]].push_back(Node);
-            Shapes.push_back(ShapeOf(Code[Node], Proto));
-        }
+        FindSimilarNodes();
     }
 
     std::vector<UnrolledLoop> Find()
@@ -182,18 +177,49 @@ public:
     }
 
 private:
-    const Prototype &Proto;
-    const std::vector<LineRange> &OtherFunctions;
+    const unsigned Prototype;
+    const Astra::Prototype &Proto;
+    const FunctionLines &Functions;
     AnalysisBudget &Budget;
     const std::vector<Instruction> &Code;
     const unsigned Count;
-    std::vector<unsigned> Targets;
-    std::map<unsigned, std::vector<unsigned>> Sources;
-    std::vector<unsigned> Shapes;
+    std::vector<std::uint64_t> Shapes;
+    std::vector<unsigned> NextSimilar;
     unsigned LongRunEnd = 0;
     mutable std::vector<unsigned> RepeatEnds;
+    mutable std::vector<unsigned> Targets;
+    mutable std::map<unsigned, std::vector<unsigned>> Sources;
 
-    static unsigned ShapeOf(const Instruction &Instr, const Prototype &Proto)
+    void FindSimilarNodes()
+    {
+        constexpr std::uint64_t Spread = 0x9e3779b97f4a7c15;
+        const unsigned GroupBits = unsigned(std::bit_width(Count));
+        std::vector<unsigned> FirstOfGroup(std::size_t(1) << GroupBits, None);
+        Shapes.resize(Count);
+        NextSimilar.resize(Count);
+        for (unsigned Node = Count; Node-- > 0;)
+        {
+            const std::uint64_t Line = HasLines() ? LineOf(Node) : 0;
+            Shapes[Node] = (Line << 32) | ShapeOf(Code[Node], Proto);
+            unsigned &Next = FirstOfGroup[(Shapes[Node] * Spread) >> (64 - GroupBits)];
+            NextSimilar[Node] = Next;
+            Next = Node;
+        }
+    }
+
+    void FindTargets() const
+    {
+        if (!Targets.empty())
+            return;
+        for (unsigned Node = 0; Node < Count; ++Node)
+        {
+            Targets.push_back(IsFastCall(Code[Node].Op) ? None : TargetNode(Proto, Code[Node]));
+            if (Targets[Node] != None)
+                Sources[Targets[Node]].push_back(Node);
+        }
+    }
+
+    static unsigned ShapeOf(const Instruction &Instr, const Astra::Prototype &Proto)
     {
         constexpr unsigned OpcodeWeight = 256;
         const Opcode Op = LoadsNumber(Instr, Proto) ? Opcode::LoadNumber : Instr.Op;
@@ -215,9 +241,11 @@ private:
         if (Code[First].Op == Opcode::PrepareVarargs || Code[First].Op == Opcode::Nop)
             return {};
         const unsigned LastStart = std::min(Count, First + MaxRoundLength + 1);
-        for (unsigned Second = First + 1; Second < LastStart; ++Second)
+        unsigned Checked = First;
+        for (unsigned Second = NextSimilar[First]; Second < LastStart; Second = NextSimilar[Second])
         {
-            Budget.Spend();
+            Budget.Spend(Second - Checked);
+            Checked = Second;
             if (!IsRepeated(First, Second))
                 continue;
             UnrolledLoop Loop{First, Second - First, 1, {}, {}};
@@ -235,6 +263,7 @@ private:
             if (auto Parts = SplitIntoLoops(Loop); !Parts.empty())
                 return Parts;
         }
+        Budget.Spend(LastStart - 1 - Checked);
         return {};
     }
 
@@ -268,8 +297,7 @@ private:
 
     bool IsRepeated(unsigned Left, unsigned Right) const
     {
-        return Shapes[Left] == Shapes[Right] && HasSameOperands(Code[Left], Code[Right], Proto) &&
-               (!HasLines() || LineOf(Left) == LineOf(Right));
+        return Shapes[Left] == Shapes[Right] && HasSameOperands(Code[Left], Code[Right], Proto);
     }
 
     unsigned CountRounds(const UnrolledLoop &Loop) const
@@ -323,11 +351,10 @@ private:
         if (!HasLines())
             return false;
         const auto Lines = LinesOf(Loop);
-        const auto IsForeign = [&](const LineRange &Range)
-        {
-            return std::ranges::all_of(Lines, [&](unsigned Line) { return Line >= Range.First && Line <= Range.Last; });
-        };
-        return !Lines.empty() && std::ranges::none_of(OtherFunctions, IsForeign);
+        if (Lines.empty())
+            return false;
+        const auto [First, Last] = std::ranges::minmax(Lines);
+        return !Functions.AreInAnotherFunction(Prototype, {First, Last});
     }
 
     bool IsShifted(const UnrolledLoop &Loop) const
@@ -392,6 +419,7 @@ private:
 
     bool LeavesEarly(const UnrolledLoop &Loop) const
     {
+        FindTargets();
         for (unsigned Node = Loop.First; Node < Loop.End(); ++Node)
         {
             const unsigned Target = Targets[Node];
@@ -422,6 +450,7 @@ private:
         const unsigned End = Loop.End();
         if (End >= Count)
             return false;
+        FindTargets();
         for (unsigned Offset = 0; Offset < Loop.Length; ++Offset)
             for (unsigned Round = 1; Round < Loop.Rounds; ++Round)
                 if (!IsSameJump(Loop, Offset, Round))
@@ -670,12 +699,26 @@ private:
 };
 }
 
-bool RestoreUnrolledLoops(Prototype &Proto, const std::vector<LineRange> &OtherFunctions, AnalysisBudget &Budget)
+bool FunctionLines::AreInAnotherFunction(unsigned Prototype, const LineRange &Lines) const
 {
+    const auto &Own = Ranges[Prototype];
+    for (unsigned Other = 0; Other < Ranges.size(); ++Other)
+    {
+        const auto &Range = Ranges[Other];
+        const bool IsAround = Range.First <= Own.First && Range.Last >= Own.Last;
+        if (Range.First <= Lines.First && Range.Last >= Lines.Last && Other != MainPrototype && !IsAround)
+            return true;
+    }
+    return false;
+}
+
+bool RestoreUnrolledLoops(Chunk &Parsed, unsigned Prototype, const FunctionLines &Functions, AnalysisBudget &Budget)
+{
+    auto &Proto = Parsed.Prototypes[Prototype];
     constexpr unsigned MaxRegisters = 250;
     if (Proto.StackSize + LoopRegisters + FormulaRegisters > MaxRegisters)
         return false;
-    const auto Loops = LoopFinder(Proto, OtherFunctions, Budget).Find();
+    const auto Loops = LoopFinder(Parsed, Prototype, Functions, Budget).Find();
     if (Loops.empty())
         return false;
 

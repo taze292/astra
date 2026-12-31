@@ -11,5 +11,13 @@ struct LineRange
     unsigned Last = 0;
 };
 
-bool RestoreUnrolledLoops(Prototype &Proto, const std::vector<LineRange> &OtherFunctions, AnalysisBudget &Budget);
+struct FunctionLines
+{
+    std::vector<LineRange> Ranges;
+    unsigned MainPrototype = 0;
+
+    bool AreInAnotherFunction(unsigned Prototype, const LineRange &Lines) const;
+};
+
+bool RestoreUnrolledLoops(Chunk &Parsed, unsigned Prototype, const FunctionLines &Functions, AnalysisBudget &Budget);
 }
