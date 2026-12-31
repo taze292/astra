@@ -3,14 +3,45 @@
 #include "Bytecode.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <ranges>
-#include <vector>
 
 namespace Astra
 {
 using RegisterRange = std::ranges::iota_view<unsigned, unsigned>;
 
-std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &Proto);
+class RegisterList
+{
+public:
+    void Add(unsigned Register)
+    {
+        if (Count < Capacity)
+            Items[Count++] = Register;
+    }
+
+    const unsigned *begin() const
+    {
+        return Items;
+    }
+
+    const unsigned *end() const
+    {
+        return Items + Count;
+    }
+
+    std::size_t size() const
+    {
+        return Count;
+    }
+
+private:
+    static constexpr std::size_t Capacity = 512;
+
+    std::size_t Count = 0;
+    unsigned Items[Capacity];
+};
+
+RegisterList ReadRegisters(const Instruction &Instr, const Prototype &Proto);
 bool IsMethodLookup(const Instruction &Instr);
 bool UsesFirstParameterAsObject(const Prototype &Proto);
 RegisterRange WrittenRegisters(const Instruction &Instr, const Prototype &Proto);

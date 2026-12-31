@@ -12,10 +12,10 @@ RegisterRange MakeRange(unsigned First, unsigned End)
 
 // Registers that an instruction reads
 
-std::vector<unsigned> ReadRegisters(const Instruction &Instr, const Prototype &Proto)
+RegisterList ReadRegisters(const Instruction &Instr, const Prototype &Proto)
 {
-    std::vector<unsigned> Registers;
-    ForEachReadRegister(Instr, Proto.OpenEnd(), [&](unsigned Register) { Registers.push_back(Register); });
+    RegisterList Registers;
+    ForEachReadRegister(Instr, Proto.OpenEnd(), [&](unsigned Register) { Registers.Add(Register); });
     return Registers;
 }
 
