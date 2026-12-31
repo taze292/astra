@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Decompile Luau bytecode in your browser with Astra. Files never leave your device.">
     <title>Decompile a file · Astra</title>
-    <link rel="icon" href="Assets/astra-small.svg?v=19df94ee" type="image/svg+xml">
+    <link rel="icon" href="Assets/astra-small.svg?v=66cc8ecd" type="image/svg+xml">
     <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin><style>@font-face { font-family: "Satoshi"; src: url("https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }</style>
     <link rel="preload" href="Assets/Fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="Assets/Fonts/JetBrainsMono-Medium.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="Styles/Base.css?v=19df94ee">
-    <link rel="stylesheet" href="Styles/Decompile.css?v=19df94ee">
-    <link rel="modulepreload" href="WebAssembly/astra.js?v=19df94ee">
+    <link rel="stylesheet" href="Styles/Base.css?v=66cc8ecd">
+    <link rel="stylesheet" href="Styles/Decompile.css?v=66cc8ecd">
+    <link rel="modulepreload" href="WebAssembly/astra.js?v=66cc8ecd">
     <script>document.documentElement.classList.toggle("live", Boolean(document.createElement("canvas").getContext("webgl2")));</script>
-    <script src="Scripts/App.js?v=19df94ee" defer></script>
-    <script type="module" src="Scripts/Decompile.js?v=19df94ee"></script>
+    <script src="Scripts/App.js?v=66cc8ecd" defer></script>
+    <script type="module" src="Scripts/Decompile.js?v=66cc8ecd"></script>
 </head>
 <body class="tool-page">
     <a class="skip-link" href="#content">Skip to content</a>
-    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html">Docs</a><a href="decompile.html" aria-current="page">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#discord"/></svg></a></nav></header>
+    <header class="topbar"><a class="brand" href="index.html" aria-label="Astra home">Astra</a><nav aria-label="Site"><a href="docs.html">Docs</a><a href="decompile.html" aria-current="page">Decompile</a><a class="hide-small" href="https://github.com/taze292/astra/releases/latest" target="_blank" rel="noopener noreferrer">Download</a><a class="icon-link" href="https://github.com/taze292/astra" aria-label="Astra on GitHub" title="Astra on GitHub" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=66cc8ecd#github"/></svg></a><a class="icon-link" href="https://discord.gg/taze" aria-label="Join the Astra Discord" title="Join the Astra Discord" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="Assets/icons.svg?v=66cc8ecd#discord"/></svg></a></nav></header>
     <main id="content" class="tool" tabindex="-1">
         <canvas class="field" id="field" aria-hidden="true"></canvas>
         <input type="file" id="file" class="visually-hidden" tabindex="-1" aria-label="Bytecode file">
@@ -27,7 +27,7 @@
             <h1 class="wordmark" id="word">Drop a file</h1>
             <p>.luac, .bin, or any other compiled Luau script.</p>
             <div class="actions">
-                <button class="button primary" id="choose" type="button"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=19df94ee#upload"/></svg>Choose a file</button>
+                <button class="button primary" id="choose" type="button"><svg class="icon" aria-hidden="true"><use href="Assets/icons.svg?v=66cc8ecd#upload"/></svg>Choose a file</button>
                 <button class="button" id="sample" type="button">Try a sample</button>
             </div>
             <p class="status" id="status" role="status">Loading the decompiler…</p>

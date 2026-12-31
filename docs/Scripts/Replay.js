@@ -1,4 +1,4 @@
-import { CreateBreather, CreateRandom, ReadColors } from "./Formations.js?v=19df94ee";
+import { CreateBreather, CreateRandom, ReadColors } from "./Formations.js?v=66cc8ecd";
 
 const SlowFactor = 20;
 const GoldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -153,7 +153,7 @@ function ShowTip(Event) {
 // Starting
 
 export async function StartReplay() {
-    const Recording = await fetch("Assets/Data/Benchmark.json?v=19df94ee").then((Response) => Response.json());
+    const Recording = await fetch("Assets/Data/Benchmark.json?v=66cc8ecd").then((Response) => Response.json());
     const Random = CreateRandom(4);
     Dots = await PackDots(Recording);
     for (const Dot of Dots) Dot.Shine = Random();

@@ -1,12 +1,12 @@
-import { KeepFile, LoadAstra } from "./Astra.js?v=19df94ee";
-import { CodeTrail } from "./CodeTrail.js?v=19df94ee";
+import { KeepFile, LoadAstra } from "./Astra.js?v=66cc8ecd";
+import { CodeTrail } from "./CodeTrail.js?v=66cc8ecd";
 import {
     ArrangeStars, CreateBreather, FindEdges, MakeConstellation, MakeHexTable, MakeInstructionList, MakeSky, MakeSourceText,
     Pause, ReadColors, ReadInstructions, Spread,
-} from "./Formations.js?v=19df94ee";
-import { GlyphField, Heat } from "./GlyphField.js?v=19df94ee";
-import { StartReplay } from "./Replay.js?v=19df94ee";
-import { LoadTitleFont, MakeWord } from "./Word.js?v=19df94ee";
+} from "./Formations.js?v=66cc8ecd";
+import { GlyphField, Heat } from "./GlyphField.js?v=66cc8ecd";
+import { StartReplay } from "./Replay.js?v=66cc8ecd";
+import { LoadTitleFont, MakeWord } from "./Word.js?v=66cc8ecd";
 
 const StageNames = ["Word", "Bytes", "Instructions", "Shape", "Source"];
 const LastStage = StageNames.length - 1;
@@ -33,8 +33,8 @@ const Sample = { Bytes: null, Program: null, Edges: [], Stars: [], Source: "", O
 
 async function LoadSample() {
     const [Bytecode, Original] = await Promise.all([
-        fetch("Assets/Data/Galaxy.luac?v=19df94ee").then((Response) => Response.arrayBuffer()),
-        fetch("Assets/Data/Galaxy.luau?v=19df94ee").then((Response) => Response.text()),
+        fetch("Assets/Data/Galaxy.luac?v=66cc8ecd").then((Response) => Response.arrayBuffer()),
+        fetch("Assets/Data/Galaxy.luau?v=66cc8ecd").then((Response) => Response.text()),
     ]);
     Sample.Bytes = new Uint8Array(Bytecode);
     Sample.Original = Original.trimEnd();

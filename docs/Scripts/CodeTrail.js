@@ -1,4 +1,4 @@
-import { CreateRandom } from "./Formations.js?v=19df94ee";
+import { CreateRandom } from "./Formations.js?v=66cc8ecd";
 
 const RiseSeconds = 0.04;
 const FadeSeconds = 1.1;
