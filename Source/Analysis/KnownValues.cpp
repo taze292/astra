@@ -3,13 +3,17 @@
 #include "RegisterUse.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstring>
 
 namespace Astra
 {
 namespace
 {
 using Content = KnownValue::Content;
+
+constexpr unsigned GroupSize = 64;
 
 KnownValue ValueOf(const Constant &Value)
 {
@@ -22,7 +26,7 @@ KnownValue ValueOf(const Constant &Value)
     case ConstantKind::Number:
         return {Content::Number, Value.Number};
     case ConstantKind::String:
-        return {Content::String, 0, Value.Text};
+        return KnownValue(Value.Text);
     default:
         return {Content::Unknown};
     }
@@ -64,8 +68,41 @@ KnownValue Calculate(Opcode Op, const KnownValue &Left, const KnownValue &Right)
 
 bool KnownValue::operator==(const KnownValue &Other) const
 {
-    return Kind == Other.Kind && Text == Other.Text &&
-           (Number == Other.Number || (std::isnan(Number) && std::isnan(Other.Number)));
+    static_assert(sizeof(KnownValue) == 2 * sizeof(std::uint64_t));
+    return std::memcmp(this, &Other, sizeof(KnownValue)) == 0 || IsEqualTo(Other) ||
+           (Kind == Content::Number && Other.Kind == Content::Number && std::isnan(Number) && std::isnan(Other.Number));
+}
+
+bool KnownValue::IsEqualTo(const KnownValue &Other) const
+{
+    return Kind == Other.Kind && (Kind == Content::String ? *Text == *Other.Text : Number == Other.Number);
+}
+
+// Blocks to visit, the first one first
+
+void BlockQueue::Reset(std::size_t BlockCount)
+{
+    Waiting.assign(BlockCount / GroupSize + 1, 0);
+    FirstGroup = 0;
+}
+
+void BlockQueue::Add(unsigned Block)
+{
+    const std::size_t Group = Block / GroupSize;
+    Waiting[Group] |= std::uint64_t(1) << (Block % GroupSize);
+    FirstGroup = std::min(FirstGroup, Group);
+}
+
+unsigned BlockQueue::TakeFirst()
+{
+    while (FirstGroup < Waiting.size() && Waiting[FirstGroup] == 0)
+        ++FirstGroup;
+    if (FirstGroup == Waiting.size())
+        return CodeBlock::None;
+    std::uint64_t &Group = Waiting[FirstGroup];
+    const auto Block = unsigned(FirstGroup * GroupSize) + unsigned(std::countr_zero(Group));
+    Group &= Group - 1;
+    return Block;
 }
 
 // Instructions that only calculate a value
@@ -131,8 +168,8 @@ bool IsAlwaysTrue(const Prototype &Proto, const CodeBlock &Block)
 
 KnownValues::KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget,
                          bool IsThorough)
-    : Proto(Proto), Blocks(Blocks), Budget(Budget), Registers(Proto.StackSize), IsThorough(IsThorough),
-      Captured(Registers)
+    : Proto(Proto), Blocks(Blocks), Budget(Budget), Registers(Proto.StackSize),
+      RegisterGroups((Registers + GroupSize - 1) / GroupSize), IsThorough(IsThorough)
 {
     for (const auto &Instr : Proto.Instructions)
         for (const auto &Taken : Instr.Captures)
@@ -144,13 +181,11 @@ void KnownValues::Find()
 {
     Starts.assign(Blocks.size() * Registers, {});
     Reached.assign(Blocks.size(), false);
+    CanChange.assign(Blocks.size() * RegisterGroups, 0);
+    Pending.Reset(Blocks.size());
     Reach(0, ValueList(Registers, {Content::Unknown}));
-    while (!Pending.empty())
-    {
-        const unsigned Block = *Pending.begin();
-        Pending.erase(Pending.begin());
+    for (unsigned Block = Pending.TakeFirst(); Block != CodeBlock::None; Block = Pending.TakeFirst())
         Visit(Block);
-    }
 }
 
 ValueList KnownValues::Before(unsigned Block) const
@@ -161,18 +196,33 @@ ValueList KnownValues::Before(unsigned Block) const
 
 ValueList KnownValues::After(unsigned Block) const
 {
-    ValueList Values = Before(Block);
+    ValueList Values;
+    Run(Block, Values);
+    return Values;
+}
+
+void KnownValues::Run(unsigned Block, ValueList &Values) const
+{
+    const auto First = Starts.begin() + std::ptrdiff_t(std::size_t(Block) * Registers);
+    Values.assign(First, First + Registers);
     for (unsigned Node = Blocks[Block].First; Node < Blocks[Block].End; ++Node)
         Execute(Proto.Instructions[Node], Values);
-    return Values;
+}
+
+bool KnownValues::CanLearn(unsigned Block) const
+{
+    const auto &Current = Blocks[Block];
+    if (!IsThorough || Current.IsEmpty() || Current.Target == CodeBlock::None)
+        return false;
+    const Opcode Op = Proto.Instructions[Current.End - 1].Op;
+    return Op == Opcode::JumpCompareNumber || Op == Opcode::JumpIfEqual || Op == Opcode::JumpIfNotEqual;
 }
 
 void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
 {
-    const auto &Current = Blocks[Block];
-    if (!IsThorough || Current.IsEmpty() || Current.Target == CodeBlock::None)
+    if (!CanLearn(Block))
         return;
-    const auto &Test = Proto.Instructions[Current.End - 1];
+    const auto &Test = Proto.Instructions[Blocks[Block].End - 1];
     const bool IsInverted = (Test.Aux >> 31) != 0;
     if (Test.Op == Opcode::JumpCompareNumber && IsTaken != IsInverted && !Captured[Test.A])
         Values[Test.A] = ValueOf(Proto.Constants[Test.Aux & 0xffffff]);
@@ -192,28 +242,44 @@ void KnownValues::Reach(unsigned Block, const ValueList &Values)
     if (Block == CodeBlock::None)
         return;
     Budget.Spend(1 + Registers);
+    KnownValue *Start = Starts.data() + std::size_t(Block) * Registers;
+    std::uint64_t *Groups = CanChange.data() + std::size_t(Block) * RegisterGroups;
     bool HasChanged = !Reached[Block];
-    Reached[Block] = true;
-    for (unsigned Register = 0; Register < Registers; ++Register)
-    {
-        auto &Known = Starts[std::size_t(Block) * Registers + Register];
-        if (Known == Values[Register] || Known.Kind == Content::Unknown)
-            continue;
-        Known = Known.Kind == Content::NotReached ? Values[Register] : KnownValue{Content::Unknown};
-        HasChanged = true;
-    }
     if (HasChanged)
-        Pending.insert(Block);
+    {
+        Reached[Block] = true;
+        std::ranges::copy(Values, Start);
+        for (unsigned Register = 0; Register < Registers; ++Register)
+            Groups[Register / GroupSize] |= std::uint64_t(Start[Register].Kind != Content::Unknown)
+                                            << (Register % GroupSize);
+        return Pending.Add(Block);
+    }
+    for (unsigned Group = 0; Group < RegisterGroups; ++Group)
+        for (std::uint64_t Rest = Groups[Group]; Rest != 0; Rest &= Rest - 1)
+        {
+            const unsigned Bit = unsigned(std::countr_zero(Rest));
+            const unsigned Register = Group * GroupSize + Bit;
+            if (Start[Register] == Values[Register])
+                continue;
+            Start[Register] = Content::Unknown;
+            Groups[Group] &= ~(std::uint64_t(1) << Bit);
+            HasChanged = true;
+        }
+    if (HasChanged)
+        Pending.Add(Block);
 }
 
 void KnownValues::Visit(unsigned Block)
 {
-    const auto Values = After(Block);
-    const auto Taken = FindResult(Block, Values);
+    Run(Block, Latest);
+    const auto Taken = FindResult(Block, Latest);
     const auto &Current = Blocks[Block];
+    const bool HasLesson = CanLearn(Block);
     auto Follow = [&](unsigned Next, bool IsTaken)
     {
-        ValueList Learned = Values;
+        if (!HasLesson)
+            return Reach(Next, Latest);
+        Learned = Latest;
         Learn(Block, IsTaken, Learned);
         Reach(Next, Learned);
     };

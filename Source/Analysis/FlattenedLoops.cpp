@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace Astra
 {
@@ -36,7 +37,7 @@ class LoopUntangler
 public:
     LoopUntangler(Prototype &Proto, std::vector<CodeBlock> &Blocks, unsigned Header, AnalysisBudget &Budget,
                   const KnownValues &Values)
-        : Proto(Proto), Blocks(Blocks), Header(Header), Budget(Budget), Values(Values)
+        : Proto(Proto), Blocks(Blocks), Header(Header), Budget(Budget), Values(&Values)
     {
     }
 
@@ -45,8 +46,8 @@ public:
         for (unsigned Round = 0; Round < MaxRounds; ++Round)
         {
             if (Round > 0)
-                Values.Find();
-            if (!Values.IsReached(Header))
+                FindValues();
+            if (!Values->IsReached(Header))
                 return NumberTests.size() >= MinTests;
             if (!RedirectJumps())
                 return false;
@@ -64,18 +65,26 @@ private:
     std::vector<CodeBlock> &Blocks;
     const unsigned Header;
     AnalysisBudget &Budget;
-    KnownValues Values;
+    const KnownValues *Values;
+    std::optional<KnownValues> NewValues;
 
     RegisterSet Tested;
     std::set<unsigned> NumberTests;
     std::map<std::pair<unsigned, std::vector<unsigned>>, unsigned> Copies;
+
+    void FindValues()
+    {
+        if (!NewValues)
+            Values = &NewValues.emplace(Proto, Blocks, Budget, true);
+        NewValues->Find();
+    }
 
     std::vector<Jump> JumpsTo(unsigned Block) const
     {
         std::vector<Jump> Found;
         for (unsigned Source = 0; Source < Blocks.size(); ++Source)
         {
-            if (!Values.IsReached(Source))
+            if (!Values->IsReached(Source))
                 continue;
             if (Blocks[Source].Next == Block)
                 Found.emplace_back(Source, false);
@@ -154,11 +163,11 @@ private:
     Path Follow(Jump From)
     {
         const auto &Source = Blocks[From.first];
-        ValueList Known = Values.After(From.first);
-        const auto Taken = Values.FindResult(From.first, Known);
+        ValueList Known = Values->After(From.first);
+        const auto Taken = Values->FindResult(From.first, Known);
         if (Taken && *Taken != From.second)
             return {Header};
-        Values.Learn(From.first, From.second, Known);
+        Values->Learn(From.first, From.second, Known);
 
         Path Found;
         std::vector<unsigned> Nodes;
@@ -182,8 +191,8 @@ private:
             for (unsigned Node = Current.First; Node < End && IsPure; ++Node)
             {
                 const auto &Instr = Proto.Instructions[Node];
-                IsPure = Values.CanSkip(Instr, Known);
-                Values.Execute(Instr, Known);
+                IsPure = Values->CanSkip(Instr, Known);
+                Values->Execute(Instr, Known);
                 Nodes.push_back(Node);
             }
             if (!IsPure)
@@ -193,7 +202,7 @@ private:
                 Block = Current.Next;
                 continue;
             }
-            const auto Result = Values.FindResult(Block, Known);
+            const auto Result = Values->FindResult(Block, Known);
             if (!Result)
                 break;
             if (!TestBlocks.insert(Block).second)
@@ -284,7 +293,7 @@ bool HasStateRegister(const Prototype &Proto, const std::vector<CodeBlock> &Bloc
 }
 
 std::vector<unsigned> FindLoops(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, const EdgeList &Edges,
-                                const std::vector<int> &Dominators, AnalysisBudget &Budget)
+                                const EdgeList &Sources, const std::vector<int> &Dominators, AnalysisBudget &Budget)
 {
     auto Dominates = [&](unsigned First, unsigned Block)
     {
@@ -300,7 +309,6 @@ std::vector<unsigned> FindLoops(const Prototype &Proto, const std::vector<CodeBl
     if (Ends.empty())
         return {};
 
-    const auto Sources = ReverseEdges(Edges);
     std::vector<unsigned> Headers;
     for (const auto &[Header, LastBlocks] : Ends)
     {
@@ -342,11 +350,22 @@ bool UntangleLoops(Prototype &Proto, std::vector<CodeBlock> &Blocks, RegisterSet
     bool HasChanged = false;
     std::set<unsigned> Tried;
     std::optional<KnownValues> Values;
+    std::optional<std::vector<unsigned>> KnownHeaders;
+    std::size_t HeaderWork = 0;
     for (unsigned Count = 0; Count < MaxLoops; ++Count)
     {
-        const auto Edges = FindBlockEdges(Proto, Blocks);
-        const auto Dominators = FindDominators(Edges, ReverseEdges(Edges), 0, Budget);
-        const auto Headers = FindLoops(Proto, Blocks, Edges, Dominators, Budget);
+        if (KnownHeaders)
+            Budget.Spend(HeaderWork);
+        else
+        {
+            const std::size_t OldBudget = Budget.Remaining;
+            const auto Edges = FindBlockEdges(Proto, Blocks);
+            const auto Sources = ReverseEdges(Edges);
+            const auto Dominators = FindDominators(Edges, Sources, 0, Budget);
+            KnownHeaders = FindLoops(Proto, Blocks, Edges, Sources, Dominators, Budget);
+            HeaderWork = OldBudget - Budget.Remaining;
+        }
+        const auto &Headers = *KnownHeaders;
         const auto Header = std::ranges::find_if(Headers, [&](unsigned Block) { return !Tried.contains(Block); });
         if (Header == Headers.end())
             break;
@@ -361,6 +380,7 @@ bool UntangleLoops(Prototype &Proto, std::vector<CodeBlock> &Blocks, RegisterSet
         {
             Unneeded |= Untangler.TestedRegisters();
             Values.reset();
+            KnownHeaders.reset();
             HasChanged = true;
             continue;
         }
