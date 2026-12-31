@@ -303,6 +303,8 @@ void RestoreFunction(Prototype &Proto, bool Simplifies, AnalysisBudget &Budget)
     Proto.HasUnusualLayout = true;
     if (Simplifies)
         RemoveKnownBranches(Proto, Blocks, Budget);
+    else
+        SeparateDeadCode(Proto, Blocks, Budget);
     MergeSameBlocks(Proto, Blocks, Budget);
     WriteCodeLayout(Proto, Blocks, Budget);
 }

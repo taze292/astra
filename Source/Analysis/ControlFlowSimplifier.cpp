@@ -69,9 +69,30 @@ public:
 
     bool Run()
     {
-        const bool HasUnread = CanRemoveEverything() && MayHaveUnreadValues(Proto);
-        if (!HasUnread && !Proto.HasUnusualLayout && !CanBeSimplified(Proto))
-            return false;
+        return (Proto.HasUnusualLayout || CanBeSimplified(Proto)) && Simplify();
+    }
+
+    // Without names of variables, a value that nothing reads tells nothing
+
+    bool RemoveUnreadCode()
+    {
+        HasUnread = Proto.HasUnusualLayout || Proto.Locals.empty();
+        return HasUnread && MayHaveUnreadValues(Proto) && Simplify();
+    }
+
+private:
+    Prototype &Proto;
+    AnalysisBudget &Budget;
+    std::vector<CodeBlock> Blocks;
+    RegisterSet Unneeded;
+    std::set<unsigned> RemovedPcs;
+    std::vector<bool> KeptTests;
+    bool HasUnread = false;
+    bool IsRemovingValues = false;
+    std::set<unsigned> FreedCalls;
+
+    bool Simplify()
+    {
         Blocks = FindCodeBlocks(Proto);
         if (Blocks.size() * std::max(1u, Proto.StackSize) > MaxCells)
             return false;
@@ -87,7 +108,7 @@ public:
             RemoveTests(true);
             HasChanged = true;
         }
-        if (CanRemoveEverything())
+        if (HasUnread || Proto.HasUnusualLayout)
             Unneeded.set();
         if (HasChanged || HasUnread || Proto.HasUnusualLayout)
         {
@@ -107,23 +128,6 @@ public:
         return true;
     }
 
-private:
-    Prototype &Proto;
-    AnalysisBudget &Budget;
-    std::vector<CodeBlock> Blocks;
-    RegisterSet Unneeded;
-    std::set<unsigned> RemovedPcs;
-    std::vector<bool> KeptTests;
-    bool IsRemovingValues = false;
-    std::set<unsigned> FreedCalls;
-
-    // Without names of variables, a value that nothing reads tells nothing
-
-    bool CanRemoveEverything() const
-    {
-        return Proto.HasUnusualLayout || Proto.Locals.empty();
-    }
-
     // Tests with only one possible result
 
     bool RemoveTests(bool IsUntangled)
@@ -137,7 +141,7 @@ private:
             if (!Values.IsReached(Index) || Block.IsEmpty() || Block.Target == None)
                 continue;
             const auto Taken = Values.FindResult(Index, Values.After(Index));
-            if (Taken && (IsUntangled || !IsLoopTest(Index, Values)))
+            if (Taken && (IsUntangled || ComparesConstants(Block) || !IsLoopTest(Index, Values)))
             {
                 RemoveTest(Block, *Taken ? Block.Target : Block.Next);
                 HasChanged = true;
@@ -157,10 +161,10 @@ private:
         {
             auto &Block = Blocks[Index];
             const bool IsEmptyTest = !Block.IsEmpty() && Block.Target != None && Block.Target == Block.Next &&
-                                     HasPureTest(Proto.Instructions[Block.End - 1].Op);
+                                     (HasPureTest(Proto.Instructions[Block.End - 1].Op) || ComparesConstants(Block));
             if (!IsEmptyTest || KeptTests[Index])
                 continue;
-            KeptTests[Index] = !IsRemovingValues && UsesNewValue(Block);
+            KeptTests[Index] = UsesNewValue(Block) && !(IsRemovingValues && CanLoseValue(Block));
             if (KeptTests[Index])
                 continue;
             if (Block.End - Block.First > 1)
@@ -169,6 +173,20 @@ private:
             HasChanged = true;
         }
         return HasChanged;
+    }
+
+    bool ComparesConstants(const CodeBlock &Block) const
+    {
+        const auto &Test = Proto.Instructions[Block.End - 1];
+        const bool HasTwoSides = Test.Op >= Opcode::JumpIfEqual && Test.Op <= Opcode::JumpIfNotLess;
+        auto IsLoaded = [&](unsigned Register)
+        {
+            for (unsigned Node = Block.End - 1; Node-- > Block.First && Node + 3 >= Block.End;)
+                if (const auto &Instr = Proto.Instructions[Node]; Instr.A == Register)
+                    return Instr.Op == Opcode::LoadNumber || Instr.Op == Opcode::LoadConstant;
+            return false;
+        };
+        return HasTwoSides && IsLoaded(Test.A) && IsLoaded(Test.Aux);
     }
 
     bool IsLoopTest(unsigned Header, const KnownValues &Values) const
@@ -204,6 +222,20 @@ private:
         const auto &Last = Proto.Instructions[Test - 1];
         const auto Written = WrittenRegisters(Last, Proto);
         return !IsPureCalculation(Last) && std::ranges::find(Written, Proto.Instructions[Test].A) != Written.end();
+    }
+
+    bool CanLoseValue(const CodeBlock &Block) const
+    {
+        const auto &Last = Proto.Instructions[Block.End - 2];
+        if (IsCall(Last.Op) || Proto.HasUnusualLayout)
+            return true;
+        for (unsigned Node = Block.End - 2; Node-- > Block.First;)
+        {
+            const auto Written = WrittenRegisters(Proto.Instructions[Node], Proto);
+            if (std::ranges::find(Written, Last.B) != Written.end())
+                return Proto.Instructions[Node].Op == Opcode::NewTable;
+        }
+        return false;
     }
 
     void RemoveTest(CodeBlock &Block, unsigned Next)
@@ -255,6 +287,15 @@ bool SimplifyControlFlow(Chunk &Parsed, std::size_t MaxWork)
     bool HasChanged = false;
     for (auto &Proto : Parsed.Prototypes)
         HasChanged |= FunctionSimplifier(Proto, Budget).Run();
+    return HasChanged;
+}
+
+bool RemoveUnreadCode(Chunk &Parsed, std::size_t MaxWork)
+{
+    AnalysisBudget Budget{MaxWork};
+    bool HasChanged = false;
+    for (auto &Proto : Parsed.Prototypes)
+        HasChanged |= FunctionSimplifier(Proto, Budget).RemoveUnreadCode();
     return HasChanged;
 }
 }

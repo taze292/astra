@@ -116,4 +116,44 @@ void RemoveKnownBranches(const Prototype &Proto, std::vector<CodeBlock> &Blocks,
     if (Blocks.size() * std::max(1u, Proto.StackSize) <= MaxCells)
         BranchRemover(Proto, Blocks, Budget).Run();
 }
+
+// Jumps that never happen lead back to the code that runs, so they can stay visible
+
+void SeparateDeadCode(const Prototype &Proto, std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget)
+{
+    if (Blocks.size() * std::max(1u, Proto.StackSize) > MaxCells)
+        return;
+    KnownValues Values(Proto, Blocks, Budget);
+    Values.Find();
+    std::vector<bool> IsSeen(Blocks.size());
+    for (unsigned Index = 0; Index < Blocks.size(); ++Index)
+    {
+        if (!Values.IsReached(Index))
+            continue;
+        const auto Taken = Values.FindResult(Index, Values.After(Index));
+        if (!Taken)
+            continue;
+        const unsigned Live = *Taken ? Blocks[Index].Target : Blocks[Index].Next;
+        std::vector<unsigned *> Waiting{*Taken ? &Blocks[Index].Next : &Blocks[Index].Target};
+        while (!Waiting.empty())
+        {
+            unsigned &Next = *Waiting.back();
+            Waiting.pop_back();
+            if (Next == CodeBlock::None)
+                continue;
+            Budget.Spend();
+            if (Values.IsReached(Next) || IsSeen[Next])
+            {
+                Next = Live;
+                continue;
+            }
+            IsSeen[Next] = true;
+            auto &Dead = Blocks[Next];
+            if (!Dead.IsEmpty() && IsLoopInstruction(Proto.Instructions[Dead.End - 1].Op))
+                continue;
+            Waiting.push_back(&Dead.Next);
+            Waiting.push_back(&Dead.Target);
+        }
+    }
+}
 }

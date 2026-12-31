@@ -175,7 +175,7 @@ void KnownValues::Run(unsigned Block, ValueList &Values) const
 KnownValue KnownValues::Keep(const KnownValue &Value) const
 {
     const bool IsHint = Value.Kind == Content::Truthy || Value.Kind == Content::Falsy || Value.Kind == Content::Function ||
-                        Value.Kind == Content::Table;
+                        Value.Kind == Content::Table || Value.Kind == Content::NotNil;
     return IsHint && !TracksTests ? KnownValue{Content::Unknown} : Value;
 }
 
@@ -234,6 +234,8 @@ void KnownValues::Learn(unsigned Block, bool IsTaken, ValueList &Values) const
             LearnValue(Block, Test.A, {Content::Nil}, Values);
         else if (Left.Kind == Content::Falsy)
             LearnValue(Block, Test.A, KnownValue::FromBoolean(false), Values);
+        else if (Left.Kind == Content::Unknown)
+            LearnValue(Block, Test.A, {Content::NotNil}, Values);
         return;
     case Opcode::JumpCompareBoolean:
         if (IsEqual)

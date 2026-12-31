@@ -70,4 +70,15 @@ bool UsesFirstParameterAsObject(const Prototype &Proto)
                                            Instr.Op == Opcode::SetPrivateField);
                                });
 }
+
+// Registers that are needed before an instruction instead of after it
+
+void MoveBefore(const Prototype &Proto, const Instruction &Instr, RegisterSet &Live)
+{
+    for (unsigned Register : WrittenRegisters(Instr, Proto))
+        if (Register < Live.size())
+            Live.reset(Register);
+    if (Instr.Op != Opcode::CloseUpvalues)
+        ForEachReadRegister(Instr, Proto.StackSize, [&](unsigned Register) { Live.set(Register); });
+}
 }

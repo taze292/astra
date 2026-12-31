@@ -33,6 +33,7 @@ struct KnownValue
         // Only the result of a test is known
         Truthy,
         Falsy,
+        NotNil,
         Unknown
     };
 

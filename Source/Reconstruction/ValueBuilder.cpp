@@ -68,6 +68,8 @@ public:
         if (!Written)
             return std::nullopt;
         std::string Text = SimplifyValue(Written->Text);
+        if (EarlierLiteral != None && MentionsResult(Text))
+            return std::nullopt;
         const std::size_t Length = Function.Program.LengthWithNames(Text);
         bool IsTooLong = (Written->HasCopies && Length > MaxCopiedLength) ||
                          ((Written->HasChoice || IsSingleTest()) && Length > MaxChoiceLength);

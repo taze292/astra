@@ -38,6 +38,11 @@ Result DecompileOnce(std::string_view Bytecode, const Options &Settings, bool Si
     RestoreLoopJumps(Parsed);
     if (Settings.UndoOptimizations)
         UndoOptimizations(Parsed, Settings);
+    if (Simplify && RemoveUnreadCode(Parsed, Settings.MaxAnalysisWork))
+    {
+        IsSimplified = true;
+        RestoreLoopJumps(Parsed);
+    }
     const auto Decoded = Clock::now();
 
     ProgramState Program(Parsed, Settings);

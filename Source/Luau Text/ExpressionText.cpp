@@ -476,7 +476,7 @@ std::string FormatCondition(std::string Text, unsigned ParentPrecedence)
 {
     Text = CleanCondition(std::move(Text));
     if (Text.starts_with("if ") || Text.find('\n') != std::string::npos)
-        return Text;
+        return ParentPrecedence == 0 || IsPrefixExpression(Text) ? Text : "(" + Text + ")";
 
     const std::pair<unsigned, std::string> Operators[] = {{1, " or "}, {2, " and "}};
     for (const auto &[Precedence, Operator] : Operators)

@@ -188,4 +188,6 @@ template <typename Function> void ForEachReadRegister(const Instruction &Instr, 
         return;
     }
 }
+
+void MoveBefore(const Prototype &Proto, const Instruction &Instr, RegisterSet &Live);
 }

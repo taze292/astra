@@ -33,15 +33,6 @@ unsigned ResultRegister(const Instruction &Instr)
     return ChangesTable(Instr.Op) && Instr.Op != Opcode::SetList ? Instr.B : Instr.A;
 }
 
-void MoveBefore(const Prototype &Proto, const Instruction &Instr, RegisterSet &Live)
-{
-    for (unsigned Register : WrittenRegisters(Instr, Proto))
-        if (Register < Live.size())
-            Live.reset(Register);
-    if (Instr.Op != Opcode::CloseUpvalues)
-        ForEachReadRegister(Instr, Proto.StackSize, [&](unsigned Register) { Live.set(Register); });
-}
-
 class UnreadValueRemover
 {
 public:
@@ -176,7 +167,7 @@ private:
     void DropResult(unsigned Node, const RegisterSet &Live, RegisterSet &Freed)
     {
         auto &Instr = Proto.Instructions[Node];
-        const bool IsFreed = Freed.test(Instr.A) || FreedCalls.contains(Instr.Pc);
+        const bool IsFreed = (Proto.HasUnusualLayout && Freed.test(Instr.A)) || FreedCalls.contains(Instr.Pc);
         if (IsCall(Instr.Op) && Instr.C == 2 && IsFreed && !Live.test(Instr.A) && !Values.IsCaptured(Instr.A))
             Instr.C = 1;
         for (unsigned Register : WrittenRegisters(Instr, Proto))
@@ -217,7 +208,7 @@ bool MayHaveUnreadValues(const Prototype &Proto)
     {
         return IsPureCalculation(Instr) || IsNumberCalculation(Instr) || Instr.Op == Opcode::Length ||
                Instr.Op == Opcode::Concat || (Instr.Op >= Opcode::And && Instr.Op <= Opcode::OrConstant) ||
-               Instr.Op == Opcode::NewTable || Instr.Op == Opcode::DuplicateTable;
+               Instr.Op == Opcode::NewTable || Instr.Op == Opcode::DuplicateTable || ReadsTable(Instr.Op);
     };
 
     std::vector<bool> IsTarget(Proto.Code.size() + 1);

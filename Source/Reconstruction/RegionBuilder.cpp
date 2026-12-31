@@ -199,7 +199,9 @@ void RegionBuilder::BuildJump(Region &Current)
         Translator.Translate(Instr, Current.Statements);
 
     int Target = SkipJumpIsland(Instr, Instr.JumpTarget());
-    if (AddExit(Current, Target, Current.Statements))
+    const bool EntersLoop = Current.LoopStart != None && Current.Statements.empty() && Target > int(Instr.Pc) &&
+                            unsigned(Target) < Current.EndPc;
+    if (!EntersLoop && AddExit(Current, Target, Current.Statements))
     {
         Current.IsFinished = true;
         return;
