@@ -168,6 +168,13 @@ bool HasEffect(const Instruction &Instr)
 
 // Finding unrolled loops
 
+struct UsedRegisters
+{
+    RegisterSet Read;
+    RegisterSet Written;
+    bool IsKnown = false;
+};
+
 class LoopFinder
 {
 public:
@@ -200,6 +207,7 @@ private:
     std::vector<std::uint64_t> Shapes;
     std::vector<unsigned> NextSimilar;
     unsigned LongRunEnd = 0;
+    mutable std::vector<UsedRegisters> Registers;
     mutable std::vector<unsigned> RepeatEnds;
     mutable std::vector<unsigned> Targets;
     mutable std::map<unsigned, std::vector<unsigned>> Sources;
@@ -392,13 +400,27 @@ private:
         RegisterSet Written;
         for (unsigned Node = Loop.First; Node < Loop.First + Loop.Length; ++Node)
         {
-            for (unsigned Register : ReadRegisters(Code[Node], Proto))
-                if (!Written.test(Register))
-                    Read.set(Register);
-            for (unsigned Register : WrittenRegisters(Code[Node], Proto))
-                Written.set(Register);
+            const auto &Used = RegistersOf(Node);
+            Read |= Used.Read & ~Written;
+            Written |= Used.Written;
         }
         return (Read & Written).count();
+    }
+
+    const UsedRegisters &RegistersOf(unsigned Node) const
+    {
+        if (Registers.empty())
+            Registers.resize(Count);
+        auto &Used = Registers[Node];
+        if (!Used.IsKnown)
+        {
+            for (unsigned Register : ReadRegisters(Code[Node], Proto))
+                Used.Read.set(Register);
+            for (unsigned Register : WrittenRegisters(Code[Node], Proto))
+                Used.Written.set(Register);
+            Used.IsKnown = true;
+        }
+        return Used;
     }
 
     bool CarriesTemporaries(const UnrolledLoop &Loop) const
