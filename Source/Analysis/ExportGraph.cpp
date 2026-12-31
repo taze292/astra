@@ -81,8 +81,8 @@ void ExportGraph::AddClosure(unsigned SymbolId, unsigned Frame, unsigned Owner, 
 }
 
 unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, const ControlFlow &Flow,
-                                  const RegisterTable &ReadSymbols, const RegisterTable &WriteSymbols,
-                                  const std::vector<unsigned> &UpvalueSymbols, const std::vector<unsigned> &Parameters)
+                                  const RegisterHistory &Symbols, const std::vector<unsigned> &UpvalueSymbols,
+                                  const std::vector<unsigned> &Parameters)
 {
     unsigned FrameId = unsigned(Frames.size());
     Frames.push_back({PrototypeId, Parameters, {}});
@@ -102,12 +102,13 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
     for (unsigned Node = 0; Node < Proto.Instructions.size(); ++Node)
     {
         const auto &Instr = Proto.Instructions[Node];
-        if (ReadSymbols[Node].empty())
+        if (Symbols.RegisterCount() == 0)
             continue;
 
         auto Register = [&](unsigned Number)
         {
-            return MakeValue(ValueKind::Variable, ReadSymbols.At(Node, Number));
+            Symbols.CheckPlace(Node, Number);
+            return MakeValue(ValueKind::Variable, Symbols.Before(Node, Number));
         };
         auto StringKey = [&](unsigned Constant)
         {
@@ -223,7 +224,7 @@ unsigned ExportGraph::AddFunction(const Prototype &Proto, unsigned PrototypeId, 
                 Content = Output;
             else if (IsMethodLookup(Instr) && Written == Instr.A + 1)
                 Content = Register(Instr.B);
-            Define(WriteSymbols.At(Node, Written), std::move(Content), FrameId, Instr.Pc);
+            Define(Symbols.After(Node, Written), std::move(Content), FrameId, Instr.Pc);
         }
     }
     return FrameId;

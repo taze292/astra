@@ -245,7 +245,7 @@ bool ClosureTranslator::NeverChangesAfter(unsigned Node, unsigned SymbolId, unsi
         const auto &Instr = Proto.Instructions[Current];
         auto Written = WrittenRegisters(Instr, Proto);
         bool IsWritten = std::find(Written.begin(), Written.end(), Register) != Written.end() &&
-                         Function.WriteSymbols[Current][Register] == SymbolId;
+                         Function.Symbols.After(Current, Register) == SymbolId;
         if (IsWritten)
         {
             bool IsLoopVariable = (Instr.Op == Opcode::GenericForLoop && Register >= Instr.A + 3) ||

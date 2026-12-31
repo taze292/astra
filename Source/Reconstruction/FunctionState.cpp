@@ -89,7 +89,7 @@ void FunctionState::AddToExports()
         bool HasOneValue = !Captured.IsReference && Symbols.size() == 1;
         UpvalueSymbols.push_back(HasOneValue ? Symbols.front() : None);
     }
-    ExportFrame = Program.Exports.AddFunction(Proto, Id, Flow, ReadSymbols, WriteSymbols, UpvalueSymbols, Parameters);
+    ExportFrame = Program.Exports.AddFunction(Proto, Id, Flow, Symbols, UpvalueSymbols, Parameters);
     if (Depth == 0)
         Program.MainExportFrame = ExportFrame;
 }
@@ -111,23 +111,26 @@ unsigned FunctionState::PcOf(unsigned Node) const
     return Node == Proto.Instructions.size() ? unsigned(Proto.Code.size()) : Proto.Instructions[Node].Pc;
 }
 
-unsigned FunctionState::SymbolAt(const RegisterTable &Symbols, unsigned Register, unsigned Pc) const
+unsigned FunctionState::SymbolAt(unsigned (RegisterHistory::*Find)(unsigned, unsigned) const, unsigned Register,
+                                 unsigned Pc) const
 {
     if (Register >= Proto.StackSize)
         throw Error("Invalid register during reconstruction");
     if (UsesStateMachine)
         return Registers[Register];
-    return Symbols.At(NodeAt(Pc), Register);
+    const unsigned Node = NodeAt(Pc);
+    Symbols.CheckPlace(Node, Register);
+    return (Symbols.*Find)(Node, Register);
 }
 
 unsigned FunctionState::ReadSymbol(unsigned Register, unsigned Pc) const
 {
-    return SymbolAt(ReadSymbols, Register, Pc);
+    return SymbolAt(&RegisterHistory::Before, Register, Pc);
 }
 
 unsigned FunctionState::WrittenSymbol(unsigned Register, unsigned Pc) const
 {
-    return SymbolAt(WriteSymbols, Register, Pc);
+    return SymbolAt(&RegisterHistory::After, Register, Pc);
 }
 
 std::string FunctionState::ReadText(unsigned Register, unsigned Pc) const
@@ -239,11 +242,12 @@ void FunctionState::LimitBoxes()
         return;
     for (auto &[Pc, SymbolIds] : OuterVariables)
         std::erase_if(SymbolIds, [&](unsigned SymbolId) { return SharedSymbols.contains(SymbolId); });
-    for (unsigned Node = 0; Node < Proto.Instructions.size(); ++Node)
-        for (unsigned Register : BoxedRegisters)
-            for (auto *Symbols : {&ReadSymbols, &WriteSymbols})
-                if (unsigned &SymbolId = (*Symbols)[Node][Register]; SharedSymbols.contains(SymbolId))
-                    SymbolId = Registers[Register];
+    Symbols.Replace(
+        [&](unsigned Register, unsigned SymbolId)
+        {
+            const bool IsReplaced = BoxedRegisters.contains(Register) && SharedSymbols.contains(SymbolId);
+            return IsReplaced ? Registers[Register] : SymbolId;
+        });
     SharedSymbols.clear();
     for (unsigned Register : BoxedRegisters)
         SharedSymbols.insert(Registers[Register]);

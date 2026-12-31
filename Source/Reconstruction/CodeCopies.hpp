@@ -24,6 +24,7 @@ private:
     std::unordered_map<unsigned, NodeRange> Lifetimes;
 
     void FindLifetimes();
+    template <typename Visitor> void AddLiveNodes(unsigned Register, const Visitor &Add) const;
     bool IsInside(unsigned SymbolId, unsigned FirstNode, unsigned EndNode) const;
     unsigned CopySymbol(unsigned SymbolId);
 };

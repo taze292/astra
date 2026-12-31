@@ -3,7 +3,6 @@
 #include "RegisterUse.hpp"
 
 #include <algorithm>
-#include <queue>
 #include <span>
 
 namespace Astra
@@ -84,11 +83,7 @@ public:
     }
 
 private:
-    struct Definition
-    {
-        unsigned Register;
-        unsigned Value;
-    };
+    using Definition = RegisterHistory::Write;
 
     FunctionState &Function;
     ProgramState &Program;
@@ -100,8 +95,13 @@ private:
     std::vector<unsigned> InitialValues;
     std::vector<Definition> Definitions;
     std::vector<std::size_t> DefinitionStarts;
-    RegisterTable ValuesBefore;
-    RegisterTable ValuesAfter;
+    std::vector<unsigned> FirstSources;
+    std::vector<unsigned> RowOf;
+    std::vector<unsigned> Rows;
+    unsigned RowCount = 0;
+    std::vector<RegisterChange> Changes;
+    std::vector<unsigned> ReachedStarts;
+    RegisterHistory History;
     std::map<unsigned, unsigned> SharedValues;
     std::vector<unsigned> GroupSymbols;
     std::vector<unsigned> DefinedAt;
@@ -134,47 +134,159 @@ private:
         return std::span(Definitions).subspan(Start, DefinitionStarts[Node + 1] - Start);
     }
 
+    // Following the values through the code
+
+    static constexpr unsigned NoRow = None;
+
     void FollowValues()
     {
-        ValuesBefore = RegisterTable(Count, Proto.StackSize);
-        ValuesAfter = RegisterTable(Count, Proto.StackSize);
-        std::vector<bool> IsReached(Count);
-        std::queue<unsigned> Pending;
-        std::ranges::copy(InitialValues, ValuesBefore[0].begin());
-        IsReached[0] = true;
-        Pending.push(0);
-        while (!Pending.empty())
-        {
-            unsigned Node = Pending.front();
-            Pending.pop();
-            const auto Values = ValuesAfter[Node];
-            std::ranges::copy(ValuesBefore[Node], Values.begin());
-            for (const auto &Written : DefinitionsAt(Node))
-                Values[Written.Register] = Written.Value;
+        FindFirstSources();
+        FillRows();
+        FindChanges();
+    }
 
+    void FindFirstSources()
+    {
+        FirstSources.assign(Count, None);
+        RowOf.assign(Count, NoRow);
+        std::vector<unsigned> Pending{0};
+        Pending.reserve(Count);
+        FirstSources[0] = 0;
+        KeepRow(0);
+        for (std::size_t Index = 0; Index < Pending.size(); ++Index)
+        {
+            const unsigned Node = Pending[Index];
             for (unsigned Next : Flow.Successors[Node])
             {
                 if (Next >= Count)
                     continue;
-                if (!IsReached[Next])
+                const bool IsFirst = FirstSources[Next] == None;
+                if (IsFirst)
                 {
-                    std::ranges::copy(Values, ValuesBefore[Next].begin());
-                    IsReached[Next] = true;
-                    Pending.push(Next);
-                    continue;
+                    FirstSources[Next] = Node;
+                    Pending.push_back(Next);
                 }
-                for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
-                    if (Flow.LiveIn[Next].test(Register))
-                        Groups.Merge(ValuesBefore[Next][Register], Values[Register]);
+                if (!IsFirst || Next != Node + 1)
+                    KeepRow(Next);
             }
         }
     }
 
-    template <typename Table>
-    static unsigned CapturedItem(const Instruction &Instr, unsigned Register, const Table &Before, const Table &After,
+    void KeepRow(unsigned Node)
+    {
+        if (RowOf[Node] == NoRow)
+            RowOf[Node] = RowCount++;
+    }
+
+    std::span<unsigned> RowAt(unsigned Node)
+    {
+        return std::span(Rows).subspan(std::size_t(RowOf[Node]) * Proto.StackSize, Proto.StackSize);
+    }
+
+    void WriteDefinitions(unsigned Node, std::vector<unsigned> &Values) const
+    {
+        for (const auto &Written : DefinitionsAt(Node))
+            Values[Written.Register] = Written.Value;
+    }
+
+    void FillRows()
+    {
+        Rows.resize(std::size_t(RowCount) * Proto.StackSize);
+        std::ranges::copy(InitialValues, RowAt(0).begin());
+        std::vector<unsigned> Pending{0};
+        std::vector<unsigned> Values;
+        while (!Pending.empty())
+        {
+            unsigned Node = Pending.back();
+            Pending.pop_back();
+            const auto Start = RowAt(Node);
+            Values.assign(Start.begin(), Start.end());
+            for (bool GoesOn = true; GoesOn; ++Node)
+            {
+                WriteDefinitions(Node, Values);
+                GoesOn = false;
+                for (unsigned Next : Flow.Successors[Node])
+                {
+                    if (Next >= Count || Next == 0 || FirstSources[Next] != Node)
+                        continue;
+                    if (RowOf[Next] != NoRow)
+                        std::ranges::copy(Values, RowAt(Next).begin());
+                    if (Next == Node + 1)
+                        GoesOn = true;
+                    else
+                        Pending.push_back(Next);
+                }
+            }
+        }
+    }
+
+    void FindChanges()
+    {
+        std::vector<unsigned> Known(Proto.StackSize, None);
+        std::vector<unsigned> Values = InitialValues;
+        auto Update = [&](unsigned Node, unsigned Register, unsigned Value)
+        {
+            if (Known[Register] == Value)
+                return;
+            Known[Register] = Value;
+            Changes.push_back({Node, Register, Value});
+        };
+        for (unsigned Node = 0; Node < Count; ++Node)
+        {
+            const bool IsReached = FirstSources[Node] != None;
+            if (!IsReached || RowOf[Node] != NoRow)
+            {
+                const std::span<const unsigned> Row = IsReached ? RowAt(Node) : std::span(InitialValues);
+                Values.assign(Row.begin(), Row.end());
+                for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
+                    Update(Node, Register, Values[Register]);
+            }
+            else
+                for (const auto &Written : DefinitionsAt(Node - 1))
+                    Update(Node, Written.Register, Written.Value);
+            if (!IsReached)
+                continue;
+            WriteDefinitions(Node, Values);
+            MergeIntoSuccessors(Node, Values);
+        }
+        Rows = {};
+        auto Reached = ReachedDefinitions();
+        History = RegisterHistory(Changes, std::move(Reached), std::move(ReachedStarts), Proto.StackSize);
+    }
+
+    void MergeIntoSuccessors(unsigned Node, const std::vector<unsigned> &Values)
+    {
+        for (unsigned Next : Flow.Successors[Node])
+        {
+            if (Next >= Count || RowOf[Next] == NoRow)
+                continue;
+            const auto Row = RowAt(Next);
+            for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
+                if (Row[Register] != Values[Register] && Flow.LiveIn[Next].test(Register))
+                    Groups.Merge(Row[Register], Values[Register]);
+        }
+    }
+
+    std::vector<Definition> ReachedDefinitions()
+    {
+        std::vector<Definition> Reached;
+        Reached.reserve(Definitions.size());
+        ReachedStarts.reserve(Count + std::size_t(1));
+        for (unsigned Node = 0; Node < Count; ++Node)
+        {
+            ReachedStarts.push_back(unsigned(Reached.size()));
+            const auto Written = DefinitionsAt(Node);
+            if (FirstSources[Node] != None)
+                Reached.insert(Reached.end(), Written.begin(), Written.end());
+        }
+        ReachedStarts.push_back(unsigned(Reached.size()));
+        return Reached;
+    }
+
+    static unsigned CapturedItem(const Instruction &Instr, unsigned Register, const RegisterHistory &Items,
                                  unsigned Node)
     {
-        return (Register == Instr.A ? After : Before)[Node][Register];
+        return Register == Instr.A ? Items.After(Node, Register) : Items.Before(Node, Register);
     }
 
     void MergeSharedValues()
@@ -194,7 +306,7 @@ private:
         for (unsigned Register : Registers)
             for (unsigned Node : CaptureNodes[Register])
             {
-                unsigned Value = CapturedItem(Proto.Instructions[Node], Register, ValuesBefore, ValuesAfter, Node);
+                unsigned Value = CapturedItem(Proto.Instructions[Node], Register, History, Node);
                 SharedValues.emplace(Value, Register);
                 MergeWhileShared(Register, Value, Node, VisitedFor);
             }
@@ -252,7 +364,7 @@ private:
             const auto Written = DefinitionsAt(Node);
             if (!Flow.IsReachable(Node) || Written.size() != 1 || Function.IsSharedOrBoxed(Written[0].Register))
                 continue;
-            const unsigned Old = Groups.Find(ValuesBefore[Node][Written[0].Register]);
+            const unsigned Old = Groups.Find(History.Before(Node, Written[0].Register));
             const unsigned New = Groups.Find(Written[0].Value);
             if (Old == New || IsCopied[Old] || IsCopied[New] || !IsUpdate(Node, Written[0].Register, Written[0].Value))
                 continue;
@@ -276,11 +388,11 @@ private:
                 DefinedAt[Written.Value] = Node;
             for (const auto &Taken : Instr.Captures)
                 if (Taken.Kind == CaptureKind::Value)
-                    IsCopied[Groups.Find(CapturedItem(Instr, Taken.Index, ValuesBefore, ValuesAfter, Node))] = true;
+                    IsCopied[Groups.Find(CapturedItem(Instr, Taken.Index, History, Node))] = true;
             for (unsigned Register : ReadRegisters(Instr, Proto))
                 if (Register < Proto.StackSize)
                 {
-                    const unsigned Value = ValuesBefore[Node][Register];
+                    const unsigned Value = History.Before(Node, Register);
                     ++ReadCounts[Value];
                     TestCounts[Value] += Instr.Op == Opcode::JumpIf || Instr.Op == Opcode::JumpIfNot;
                     StoreCounts[Value] += Register == Instr.A && IsStore(Instr.Op);
@@ -290,7 +402,7 @@ private:
 
     bool IsUpdate(unsigned Start, unsigned Register, unsigned New)
     {
-        const unsigned Old = ValuesBefore[Start][Register];
+        const unsigned Old = History.Before(Start, Register);
         const bool IsOnlyStored = ReadCounts[New] == 1 && StoreCounts[New] == 1;
         const bool IsUsedAgain = ReadCounts[Old] - TestCounts[Old] > 1;
         if (!IsUsedAgain && (IsOnlyStored || !IsArithmetic(Proto.Instructions[Start].Op)))
@@ -308,7 +420,7 @@ private:
             {
                 if (Read < Register || Read >= Proto.StackSize)
                     continue;
-                const unsigned Value = ValuesBefore[Node][Read];
+                const unsigned Value = History.Before(Node, Read);
                 if (Read == Register && Value == Old)
                     return true;
                 if (Read > Register && HasTemporaries && ReadCounts[Value] == 1 && DefinedAt[Value] != None &&
@@ -333,7 +445,7 @@ private:
             unsigned Start = FirstNodeFrom(Local.StartPc);
             if (Start == Count || Local.Register >= Proto.StackSize || !Flow.IsReachable(Start))
                 continue;
-            unsigned Value = ValuesBefore[Start][Local.Register];
+            unsigned Value = History.Before(Start, Local.Register);
             for (unsigned Node = Start; Node < Count && Proto.Instructions[Node].Pc < Local.EndPc; ++Node)
                 if (Flow.IsReachable(Node))
                     for (const auto &Written : DefinitionsAt(Node))
@@ -356,23 +468,34 @@ private:
             unsigned Start = FirstNodeFrom(Local.StartPc);
             if (Start == Count || !Flow.IsReachable(Start))
                 continue;
-            unsigned &Known = GroupSymbols[Groups.Find(ValuesBefore[Start][Local.Register])];
+            unsigned &Known = GroupSymbols[Groups.Find(History.Before(Start, Local.Register))];
             if (Known == None)
                 Known = Function.LocalSymbols[Index];
         }
 
-        Function.ReadSymbols = RegisterTable(Count, Proto.StackSize);
-        Function.WriteSymbols = RegisterTable(Count, Proto.StackSize);
-        const std::span<const unsigned> Unreached = InitialValues;
+        AddSymbolsInOrder();
+        Changes = {};
+        History.Replace([&](unsigned Register, unsigned Value) { return SymbolOf(Value, Register); });
+        Function.Symbols = std::move(History);
+    }
+
+    void AddSymbolsInOrder()
+    {
+        std::size_t Change = 0;
         for (unsigned Node = 0; Node < Count; ++Node)
         {
-            const std::span<const unsigned> Before = Flow.IsReachable(Node) ? ValuesBefore[Node] : Unreached;
-            const std::span<const unsigned> After = Flow.IsReachable(Node) ? ValuesAfter[Node] : Unreached;
-            for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
+            auto AddChangesUntil = [&](unsigned Register)
             {
-                Function.ReadSymbols[Node][Register] = SymbolOf(Before[Register], Register);
-                Function.WriteSymbols[Node][Register] = SymbolOf(After[Register], Register);
+                for (; Change < Changes.size() && Changes[Change].Node == Node && Changes[Change].Register <= Register;
+                     ++Change)
+                    SymbolOf(Changes[Change].Value, Changes[Change].Register);
+            };
+            for (const auto &Written : History.WritesAt(Node))
+            {
+                AddChangesUntil(Written.Register);
+                SymbolOf(Written.Value, Written.Register);
             }
+            AddChangesUntil(Proto.StackSize);
         }
     }
 
@@ -390,7 +513,7 @@ private:
         {
             unsigned Start = FirstNodeFrom(Local.StartPc);
             if (Start < Count && Local.Register < Proto.StackSize)
-                Function.DebugStarts.emplace(Function.ReadSymbols[Start][Local.Register], Local.StartPc);
+                Function.DebugStarts.emplace(Function.Symbols.Before(Start, Local.Register), Local.StartPc);
         }
     }
 
@@ -421,7 +544,7 @@ private:
             {
                 if (Register >= Proto.StackSize)
                     continue;
-                unsigned SymbolId = Function.ReadSymbols[Node][Register];
+                unsigned SymbolId = Function.Symbols.Before(Node, Register);
                 auto &Variable = Program.Symbols[SymbolId];
                 if (Variable.IsParameter || Variable.IsBoxed)
                     continue;
@@ -438,8 +561,8 @@ private:
         {
             if (!Flow.IsReachable(Repeated.Node))
                 continue;
-            unsigned SymbolId = CapturedItem(Proto.Instructions[Repeated.Node], Repeated.Register, Function.ReadSymbols,
-                                             Function.WriteSymbols, Repeated.Node);
+            unsigned SymbolId =
+                CapturedItem(Proto.Instructions[Repeated.Node], Repeated.Register, Function.Symbols, Repeated.Node);
             for (unsigned LoopStart : Repeated.LoopStarts)
                 Found[Proto.Instructions[LoopStart].Pc].insert(SymbolId);
         }

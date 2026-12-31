@@ -201,7 +201,7 @@ namespace
 bool IsWrittenAfterClose(const FunctionState &Function, unsigned Close, unsigned Register)
 {
     const auto &Instructions = Function.Proto.Instructions;
-    const unsigned SymbolId = Function.ReadSymbols[Close][Register];
+    const unsigned SymbolId = Function.Symbols.Before(Close, Register);
     if (!Function.Program.Symbols[SymbolId].IsShared)
         return false;
 
@@ -214,7 +214,7 @@ bool IsWrittenAfterClose(const FunctionState &Function, unsigned Close, unsigned
         Function.Program.Budget.Spend();
         if (Contains(WrittenRegisters(Instructions[Node], Function.Proto), Register))
         {
-            if (Function.WriteSymbols[Node][Register] == SymbolId)
+            if (Function.Symbols.After(Node, Register) == SymbolId)
                 return true;
             continue;
         }

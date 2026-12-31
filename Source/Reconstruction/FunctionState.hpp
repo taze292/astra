@@ -2,7 +2,7 @@
 
 #include "ControlFlow.hpp"
 #include "ProgramState.hpp"
-#include "RegisterTable.hpp"
+#include "RegisterHistory.hpp"
 #include "Statement.hpp"
 
 #include <map>
@@ -57,8 +57,7 @@ public:
 
     std::vector<unsigned> LocalSymbols;
 
-    RegisterTable ReadSymbols;
-    RegisterTable WriteSymbols;
+    RegisterHistory Symbols;
 
     std::set<unsigned> SharedRegisters;
     std::set<unsigned> BoxedRegisters;
@@ -126,6 +125,7 @@ private:
     void AddSymbols();
     void LimitBoxes();
     void AddToExports();
-    unsigned SymbolAt(const RegisterTable &Symbols, unsigned Register, unsigned Pc) const;
+    unsigned SymbolAt(unsigned (RegisterHistory::*Find)(unsigned, unsigned) const, unsigned Register,
+                      unsigned Pc) const;
 };
 }

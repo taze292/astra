@@ -110,7 +110,7 @@ std::optional<LoopDefaults> FindDefaults(const FunctionState &Function, const Lo
         if (Instr.Op == Opcode::Move)
         {
             unsigned Source = Function.ReadSymbol(Instr.B, Instr.Pc);
-            if (!Function.IsStable(Source) || Source != Function.ReadSymbols[Loop.Head][Instr.B] ||
+            if (!Function.IsStable(Source) || Source != Function.Symbols.Before(Loop.Head, Instr.B) ||
                 BelongsToLoop(Instr.B))
                 return std::nullopt;
             Defaults.Copied.insert(Source);
@@ -154,7 +154,7 @@ bool CanLoopChange(const FunctionState &Function, const LoopNodes &Loop, const L
         {
             if (!IsLoopItself && Defaults.Registers.test(Register))
                 return true;
-            if (Defaults.Copied.contains(Function.WriteSymbols[Node][Register]))
+            if (Defaults.Copied.contains(Function.Symbols.After(Node, Register)))
                 return true;
         }
         if (Node != Loop.Head)

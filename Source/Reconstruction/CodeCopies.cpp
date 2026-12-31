@@ -2,7 +2,6 @@
 
 #include "ExpressionText.hpp"
 #include "Placeholders.hpp"
-#include "RegisterUse.hpp"
 
 #include <algorithm>
 
@@ -49,11 +48,33 @@ void CodeCopies::FindLifetimes()
     {
         if (!Function.Flow.IsReachable(Node))
             continue;
-        for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
-            if (Function.Flow.LiveIn[Node].test(Register))
-                Add(Function.ReadSymbols[Node][Register], Node);
-        for (unsigned Register : WrittenRegisters(Proto.Instructions[Node], Proto))
-            Add(Function.WriteSymbols[Node][Register], Node);
+        for (const auto &Written : Function.Symbols.WritesAt(Node))
+            Add(Written.Value, Node);
+    }
+    for (unsigned Register = 0; Register < Proto.StackSize; ++Register)
+        AddLiveNodes(Register, Add);
+}
+
+template <typename Visitor> void CodeCopies::AddLiveNodes(unsigned Register, const Visitor &Add) const
+{
+    const auto Entries = Function.Symbols.EntriesOf(Register);
+    for (std::size_t Index = 0; Index < Entries.size(); ++Index)
+    {
+        unsigned First = Entries[Index].Node;
+        unsigned End =
+            Index + 1 < Entries.size() ? Entries[Index + 1].Node : unsigned(Function.Proto.Instructions.size());
+        auto IsLive = [&](unsigned Node)
+        {
+            return Function.Flow.IsReachable(Node) && Function.Flow.LiveIn[Node].test(Register);
+        };
+        while (First < End && !IsLive(First))
+            ++First;
+        while (First < End && !IsLive(End - 1))
+            --End;
+        if (First == End)
+            continue;
+        Add(Entries[Index].Value, First);
+        Add(Entries[Index].Value, End - 1);
     }
 }
 

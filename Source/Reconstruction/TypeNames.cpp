@@ -115,8 +115,8 @@ void FindTypeNames(FunctionState &Function)
         Pending.push(SymbolId);
     };
 
-    for (unsigned SymbolId : Function.ReadSymbols[0])
-        AddTypes(SymbolId, UnknownType);
+    for (unsigned Register = 0; Register < Function.Symbols.RegisterCount(); ++Register)
+        AddTypes(Function.Symbols.Before(0, Register), UnknownType);
     for (unsigned Node = 0; Node < Proto.Instructions.size(); ++Node)
     {
         if (!Function.Flow.IsReachable(Node))
@@ -124,9 +124,9 @@ void FindTypeNames(FunctionState &Function)
         const auto &Instr = Proto.Instructions[Node];
         for (unsigned Register : WrittenRegisters(Instr, Proto))
         {
-            unsigned Target = Function.WriteSymbols[Node][Register];
+            unsigned Target = Function.Symbols.After(Node, Register);
             if (Instr.Op == Opcode::Move)
-                Copies[Function.ReadSymbols[Node][Instr.B]].push_back(Target);
+                Copies[Function.Symbols.Before(Node, Instr.B)].push_back(Target);
             else
                 AddTypes(Target, Register == Instr.A ? ResultType(Instr, Proto) : unsigned(UnknownType));
         }

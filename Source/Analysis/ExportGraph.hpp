@@ -2,7 +2,7 @@
 
 #include "Bytecode.hpp"
 #include "ControlFlow.hpp"
-#include "RegisterTable.hpp"
+#include "RegisterHistory.hpp"
 
 #include <map>
 #include <memory>
@@ -16,8 +16,8 @@ class ExportGraph
 {
 public:
     unsigned AddFunction(const Prototype &Proto, unsigned PrototypeId, const ControlFlow &Flow,
-                         const RegisterTable &ReadSymbols, const RegisterTable &WriteSymbols,
-                         const std::vector<unsigned> &UpvalueSymbols, const std::vector<unsigned> &Parameters);
+                         const RegisterHistory &Symbols, const std::vector<unsigned> &UpvalueSymbols,
+                         const std::vector<unsigned> &Parameters);
 
     void AddClosure(unsigned SymbolId, unsigned Frame, unsigned Owner, unsigned Pc);
 

@@ -139,8 +139,8 @@ private:
                 if (Result != None && Written != Register)
                     return false;
                 Register = Written;
-                Result = Function.ReadSymbols[End][Written];
-                if (Function.WriteSymbols[Node][Written] == Result)
+                Result = Function.Symbols.Before(End, Written);
+                if (Function.Symbols.After(Node, Written) == Result)
                     ResultPc = Instr.Pc;
             }
         }
@@ -491,7 +491,7 @@ bool ValueBuilder::IsUnusedAfter(const Calculation &Code, unsigned Next, unsigne
 {
     for (unsigned Node = Code.FirstNode; Node <= Code.LastNode; ++Node)
         for (unsigned Register : WrittenRegisters(Proto.Instructions[Node], Proto))
-            if (Flow.LiveIn[Next].test(Register) && Function.ReadSymbols[Next][Register] != ResultSymbol)
+            if (Flow.LiveIn[Next].test(Register) && Function.Symbols.Before(Next, Register) != ResultSymbol)
                 return false;
     return true;
 }
