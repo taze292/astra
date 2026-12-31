@@ -12,6 +12,16 @@ else()
     set(AstraWarnings -Wall -Wextra -Wpedantic)
 endif()
 
+# Release builds optimize all files together
+
+if(CMAKE_GENERATOR MATCHES "Visual Studio" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_compile_options("$<$<CONFIG:Release>:-flto=thin>")
+else()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT CanOptimizeTogether OUTPUT WhyNot LANGUAGES C CXX)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ${CanOptimizeTogether})
+endif()
+
 # The decompiler library
 
 set(AstraFolders)
