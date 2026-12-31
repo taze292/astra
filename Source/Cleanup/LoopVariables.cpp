@@ -19,10 +19,8 @@ class LoopVariableReuser
 {
 public:
     LoopVariableReuser(FunctionState &Function, const StatementList &Statements)
-        : Function(Function), Uses(CountUses(Statements))
+        : Function(Function), Statements(Statements)
     {
-        ForEachStatement(Statements, [&](const Statement &Current)
-                         { OuterVariables.insert(Current.OuterVariables.begin(), Current.OuterVariables.end()); });
     }
 
     void Clean(Statement &Loop)
@@ -43,11 +41,24 @@ public:
 
 private:
     FunctionState &Function;
-    const VariableUses Uses;
+    const StatementList &Statements;
+    bool HasUses = false;
+    VariableUses Uses;
     std::set<unsigned> OuterVariables;
 
-    bool CanReuse(const Statement &Loop, unsigned Variable, unsigned Copy) const
+    void FindUses()
     {
+        if (HasUses)
+            return;
+        HasUses = true;
+        Uses = CountUses(Statements);
+        ForEachStatement(Statements, [&](const Statement &Current)
+                         { OuterVariables.insert(Current.OuterVariables.begin(), Current.OuterVariables.end()); });
+    }
+
+    bool CanReuse(const Statement &Loop, unsigned Variable, unsigned Copy)
+    {
+        FindUses();
         constexpr unsigned HeaderAndCopy = 2;
         const auto &Copied = Function.Program.Symbols[Copy];
         const bool IsChanged = Uses.WriteCount(Copy) > 1 || Copied.IsShared;
