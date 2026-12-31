@@ -13,16 +13,23 @@ namespace Astra
 namespace
 {
 std::atomic<bool> IsLowMemory{false};
+std::atomic<bool> WasLowMemory{false};
 }
 
 void UseLowMemory(bool IsWanted)
 {
+    WasLowMemory = WasLowMemory || IsWanted;
     IsLowMemory = IsWanted;
 }
 
 bool UsesLowMemory()
 {
     return IsLowMemory.load(std::memory_order_relaxed);
+}
+
+static bool IsOwnMemory(const void *Memory)
+{
+    return !WasLowMemory.load(std::memory_order_relaxed) || mi_is_in_heap_region(Memory);
 }
 
 void ReleaseFreeMemory()
@@ -44,7 +51,7 @@ void *operator new(std::size_t Size)
 
 void operator delete(void *Memory) noexcept
 {
-    if (mi_is_in_heap_region(Memory))
+    if (Astra::IsOwnMemory(Memory))
         mi_free(Memory);
     else
         std::free(Memory);
