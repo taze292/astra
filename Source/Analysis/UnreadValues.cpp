@@ -38,7 +38,8 @@ class UnreadValueRemover
 public:
     UnreadValueRemover(Prototype &Proto, std::vector<CodeBlock> &Blocks, const RegisterSet &Removable,
                        const std::set<unsigned> &FreedCalls, AnalysisBudget &Budget)
-        : Proto(Proto), Blocks(Blocks), Removable(Removable), FreedCalls(FreedCalls), Budget(Budget), Values(Proto, Blocks, Budget)
+        : Proto(Proto), Blocks(Blocks), Removable(Removable), FreedCalls(FreedCalls), Budget(Budget),
+          Values(Proto, Blocks, Budget)
     {
     }
 

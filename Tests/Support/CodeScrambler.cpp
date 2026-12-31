@@ -117,8 +117,8 @@ struct Block
 
     bool IsLoopTail() const
     {
-        return !Test.empty() && (Opcode(Test[0] & 255) == Opcode::NumericForLoop ||
-                                 Opcode(Test[0] & 255) == Opcode::GenericForLoop);
+        return !Test.empty() &&
+               (Opcode(Test[0] & 255) == Opcode::NumericForLoop || Opcode(Test[0] & 255) == Opcode::GenericForLoop);
     }
 
     bool HasFixedTarget() const
@@ -172,15 +172,15 @@ private:
         {
             const auto &Instr = Instructions[Node];
             IsInseparable[Node] = IsInseparable[Node] || IsOpen || Instr.Pc < FastCallEnd;
-            const bool HasOpenArguments =
-                ((IsCall(Instr.Op) || Instr.Op == Opcode::Return) && Instr.B == 0) ||
-                (Instr.Op == Opcode::SetList && Instr.C == 0);
+            const bool HasOpenArguments = ((IsCall(Instr.Op) || Instr.Op == Opcode::Return) && Instr.B == 0) ||
+                                          (Instr.Op == Opcode::SetList && Instr.C == 0);
             const bool HasOpenResults =
                 (IsCall(Instr.Op) && Instr.C == 0) || (Instr.Op == Opcode::GetVarargs && Instr.B == 0);
             IsOpen = HasOpenResults || (IsOpen && !HasOpenArguments);
             if (IsFastCall(Instr.Op))
                 FastCallEnd = Instr.Pc + Instr.C + 3;
-            if (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata || Instr.Op == Opcode::PrepareVarargs)
+            if (Instr.Op == Opcode::NameCall || Instr.Op == Opcode::NameCallUserdata ||
+                Instr.Op == Opcode::PrepareVarargs)
                 IsInseparable[Node + 1] = true;
         }
         return IsInseparable;
@@ -423,7 +423,8 @@ private:
         case 1:
             return {{Word(Opcode::LoadBoolean, First, IsTrue)}, {Word(Opcode::JumpCompareBoolean, First), 1}, IsTrue};
         case 2:
-            return {{Word(Opcode::LoadNil, First)}, {Word(Opcode::JumpCompareNil, First), IsTrue ? 0 : 1u << 31}, IsTrue};
+            return {
+                {Word(Opcode::LoadNil, First)}, {Word(Opcode::JumpCompareNil, First), IsTrue ? 0 : 1u << 31}, IsTrue};
         case 3:
             return {{Load(First, Small)}, {Word(Opcode::JumpIfNotEqual, First), First}, false};
         case 4:
@@ -648,5 +649,54 @@ std::string ScrambleBytecode(const std::string &Bytecode, std::uint32_t Seed, co
         Result += VarInt(Function.size()) + Function;
     }
     return Result + Bytecode.substr(Reader.Position());
+}
+
+// Kinds of changes
+
+std::vector<ScrambleKind> MakeScrambleKinds()
+{
+    std::vector<ScrambleKind> Kinds(10);
+    Kinds[0] = {"moved", {.MoveBlocks = true, .ExtraJumps = 30, .SplitBlocks = 15, .InvertedTests = 50}};
+    Kinds[1] = {"entries", {.MoveBlocks = false, .CopiedBlocks = 25}};
+    Kinds[2] = {"loops", {.MoveBlocks = true, .SplitBlocks = 10, .CopiedBlocks = 20, .CopiedLoopTests = 30}};
+    Kinds[3] = {"dead", {.MoveBlocks = false, .DeadJumps = 30}};
+    Kinds[4] = {"unreachable", {.MoveBlocks = false, .DeadJumps = 25, .SplitBlocks = 10, .UnreachableBlocks = 90}};
+    Kinds[5] = {"repeated", {.MoveBlocks = false, .RepeatedTests = 60}};
+    Kinds[6] = {"unused", {.MoveBlocks = false, .UnusedValues = 40}};
+    Kinds[7] = {"light",
+                {.MoveBlocks = true, .ExtraJumps = 10, .DeadJumps = 8, .SplitBlocks = 5, .UnreachableBlocks = 50}};
+    Kinds[8] = {"everything",
+                {.MoveBlocks = true,
+                 .ExtraJumps = 20,
+                 .DeadJumps = 20,
+                 .SplitBlocks = 15,
+                 .InvertedTests = 50,
+                 .UnreachableBlocks = 60,
+                 .RepeatedTests = 20,
+                 .CopiedBlocks = 12,
+                 .CopiedLoopTests = 10,
+                 .UnusedValues = 10}};
+    Kinds[9] = {"plain", {}};
+    return Kinds;
+}
+
+bool HasAddedNumber(const std::string &Source, unsigned First)
+{
+    for (std::size_t Start = 0; Start < Source.size(); ++Start)
+    {
+        if (Source[Start] < '0' || Source[Start] > '9')
+            continue;
+        std::size_t End = Start;
+        while (End < Source.size() && Source[End] >= '0' && Source[End] <= '9')
+            ++End;
+        if (End - Start == 5)
+        {
+            const unsigned Number = unsigned(std::stoul(Source.substr(Start, 5)));
+            if (Number >= First && Number < First + AddedNumbers::Count + 101)
+                return true;
+        }
+        Start = End;
+    }
+    return false;
 }
 }

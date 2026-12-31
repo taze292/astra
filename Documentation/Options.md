@@ -129,7 +129,7 @@ end
 
 It never changes what a script does. Calls, reads of tables and globals, and operators on unknown values stay, because they can run other code or fail. A loop stays as it is unless Astra knows every next step, and so does one with named steps such as `"Idle"`.
 
-Use `false` (`--no-simplify-control-flow`) to see the control flow that is in the bytecode.
+Use `false` (`--no-simplify-control-flow`) to see the control flow that is in the bytecode. Dead code then stays visible, but a jump in it that would lead into the middle of other code goes back to the code that runs instead.
 
 ## Comment rules
 

@@ -26,7 +26,8 @@ bool IsSameExit(const Prototype &Proto, unsigned Pc, unsigned Target)
         return false;
     const auto &Left = Proto.Instructions[unsigned(Proto.InstructionAt(Pc))];
     const auto &Right = Proto.Instructions[unsigned(Proto.InstructionAt(Target))];
-    return LeadsTo(Proto, Pc, int(Target)) || (Left.Op == Opcode::Return && Right.Op == Opcode::Return && Left.A == Right.A && Left.B == Right.B);
+    return LeadsTo(Proto, Pc, int(Target)) ||
+           (Left.Op == Opcode::Return && Right.Op == Opcode::Return && Left.A == Right.A && Left.B == Right.B);
 }
 
 Instruction *FindLoopEnd(Prototype &Proto, std::size_t PrepareNode)
@@ -59,7 +60,8 @@ void RestoreLoopJumps(Chunk &Parsed)
             Instruction *Tail = FindLoopEnd(Proto, Node);
             if (!Tail || Tail->Pc < Prepare.NextPc)
                 continue;
-            if (Prepare.Op == Opcode::NumericForPrepare && IsSameExit(Proto, Tail->NextPc, unsigned(Prepare.JumpTarget())))
+            if (Prepare.Op == Opcode::NumericForPrepare &&
+                IsSameExit(Proto, Tail->NextPc, unsigned(Prepare.JumpTarget())))
                 Prepare.D = int(Tail->NextPc) - int(Prepare.Pc) - 1;
             if (IsJump(Proto.Instructions[Node + 1].Op) && LeadsTo(Proto, Prepare.NextPc, Tail->JumpTarget()))
                 Tail->D = int(Prepare.NextPc) - int(Tail->Pc) - 1;

@@ -32,6 +32,7 @@ const Group Groups[] = {
     {"Regressions", TestRegressions},
     {"ScrambledCode", TestScrambledCode},
     {"RandomGraphs", TestRandomGraphs},
+    {"RearrangedCode", TestRearrangedCode},
     {"SimplifiedCode", TestSimplifiedCode},
     {"Variables", TestVariables},
 };

@@ -47,9 +47,11 @@ bool CanBeSimplified(const Prototype &Proto)
     if (!HasTest)
         return false;
     for (const auto &Instr : Proto.Instructions)
-        if ((Instr.Op == Opcode::Move || Instr.Op == Opcode::Not || Instr.Op == Opcode::Length || IsNumberCalculation(Instr)) &&
-            std::ranges::all_of(ReadRegisters(Instr, Proto),
-                                [&](unsigned Register) { return Constants.test(Register) || (Instr.Op == Opcode::Length && Tables.test(Register)); }))
+        if ((Instr.Op == Opcode::Move || Instr.Op == Opcode::Not || Instr.Op == Opcode::Length ||
+             IsNumberCalculation(Instr)) &&
+            std::ranges::all_of(
+                ReadRegisters(Instr, Proto), [&](unsigned Register)
+                { return Constants.test(Register) || (Instr.Op == Opcode::Length && Tables.test(Register)); }))
             Constants.set(Instr.A);
     return std::ranges::any_of(Proto.Instructions,
                                [&](const Instruction &Instr)

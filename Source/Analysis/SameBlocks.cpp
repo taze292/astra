@@ -148,7 +148,8 @@ private:
             unsigned Second = GroupAt(Blocks[Index].Next);
             if (IsSwapped[Index])
                 std::swap(First, Second);
-            Groups[Index] = Known.emplace(std::tuple(GroupOf[Index], First, Second), unsigned(Known.size())).first->second;
+            Groups[Index] =
+                Known.emplace(std::tuple(GroupOf[Index], First, Second), unsigned(Known.size())).first->second;
         }
         const bool HasChanged = Known.size() > GroupCount;
         GroupCount = Known.size();

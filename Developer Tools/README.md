@@ -33,6 +33,17 @@ Programs and scripts that help with working on Astra. None of them are needed to
 
 After changing a check in `Source/Bytecode`, run it with `--check-valid` first. No valid file may be refused, and scripts from Roblox differ a little from what `AstraCompile` writes, so use both.
 
+## Try unusual jumps
+
+`AstraScramble` makes random scripts, compiles them, and rearranges their jumps without changing what they do: moved blocks, extra jumps, tests that always give the same answer, code that never runs, and loops with several entries. It then decompiles the result, runs both versions, and compares every call, metamethod, result, and error:
+
+```powershell
+./Build/Release/AstraScramble.exe --samples 5000 --size 40 --out Artifacts/Scramble
+./Build/Release/AstraScramble.exe --only 1234 --size 40
+```
+
+It also reports added code that is still in the output, and how much longer the output got. `--only` shows everything about one sample; use the same `--size` that found it.
+
 ## Measure
 
 `AstraBenchmark` measures how long a file takes. `CompareBuilds.ps1` compares two versions of Astra: is the output the same, which one is faster, and how much memory do they use?

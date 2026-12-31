@@ -92,6 +92,7 @@ private:
     LoopExits ForLoopExits(const LoopEnd &End, const Instruction &Tail) const;
     bool IsNextRound(const Region &Current) const;
     LoopEnd FindLoopEnd(Region &Current, const LoopNodes &Loop);
+    bool IsSeparateReturn(const LoopNodes &Loop, const LoopEnd &End) const;
     bool LeadsTo(unsigned FirstNode, unsigned EndNode, unsigned Target) const;
     void AddCompletedSymbol(Region &Current, LoopEnd &End);
     void FinishLoop(Region &Current, Statement Loop, const LoopEnd &End, const char *LoopName);

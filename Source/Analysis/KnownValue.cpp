@@ -75,7 +75,8 @@ bool KnownValue::operator==(const KnownValue &Other) const
 
 bool KnownValue::IsEqualTo(const KnownValue &Other) const
 {
-    return Kind == Other.Kind && (Kind == Content::String || Kind == Content::NotString ? *Text == *Other.Text : Number == Other.Number);
+    return Kind == Other.Kind &&
+           (Kind == Content::String || Kind == Content::NotString ? *Text == *Other.Text : Number == Other.Number);
 }
 
 // Tests

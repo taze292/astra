@@ -212,7 +212,7 @@ BehaviorTrace TraceBehavior(const std::string &Bytecode, unsigned MaxSteps)
         return Current.Trace;
     if (Status != 0)
         AddEvent(State, "error " + WithoutPosition(lua_type(State, -1) == LUA_TSTRING ? lua_tostring(State, -1)
-                                                                                    : Describe(State, -1)));
+                                                                                      : Describe(State, -1)));
     else
         for (int Index = 1; Index <= lua_gettop(State); ++Index)
             AddEvent(State, "result " + Describe(State, Index));

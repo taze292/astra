@@ -236,6 +236,14 @@ bool RegionBuilder::IsNextRound(const Region &Current) const
 
 // Loops
 
+// A jump to a return can become a return, if the loop also ends in another way
+
+bool RegionBuilder::IsSeparateReturn(const LoopNodes &Loop, const LoopEnd &End) const
+{
+    return Instructions[End.Node].Op == Opcode::Return && End.Node > Loop.Tail &&
+           FollowJumps(Function, End.FinishPc) != End.BreakPc && LeadsTo(Loop.Head, End.FinishNode, End.FinishNode);
+}
+
 RegionBuilder::LoopEnd RegionBuilder::FindLoopEnd(Region &Current, const LoopNodes &Loop)
 {
     LoopEnd End;
@@ -245,6 +253,12 @@ RegionBuilder::LoopEnd RegionBuilder::FindLoopEnd(Region &Current, const LoopNod
     End.BreakPc = Function.PcOf(End.Node);
     if (End.Node == End.FinishNode)
         return End;
+    if (IsSeparateReturn(Loop, End))
+    {
+        End.Node = End.FinishNode;
+        End.BreakPc = End.FinishPc;
+        return End;
+    }
 
     if (End.Node <= Current.Limit)
         if (auto Defaults = FindMovableDefaults(Function, Loop, End.Node))

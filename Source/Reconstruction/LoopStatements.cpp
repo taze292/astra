@@ -117,9 +117,10 @@ std::string StartNumericLoop(FunctionState &Function, const Instruction &Prepare
 {
     if (!Known.AreNumbers)
     {
-        AddLoopCheck(Function,
-                     Join({ReadText(Function, Prepare, 2), ReadText(Function, Prepare, 0), ReadText(Function, Prepare, 1)}),
-                     " = ", Out);
+        AddLoopCheck(
+            Function,
+            Join({ReadText(Function, Prepare, 2), ReadText(Function, Prepare, 0), ReadText(Function, Prepare, 1)}),
+            " = ", Out);
         for (unsigned Offset = 0; Offset < 3; ++Offset)
             Out.push_back(Function.AssignRegister(Prepare.A + Offset, Prepare.Pc,
                                                   "tonumber(" + ReadText(Function, Prepare, Offset) + ")"));

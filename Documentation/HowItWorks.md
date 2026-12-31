@@ -56,10 +56,12 @@ The other folders support these steps:
 
 Luau has no `goto`, so every jump must become an `if`, a loop, a `break`, or a `continue`. Astra tries this in order:
 
-1. **`Analysis/CodeLayout.cpp`** looks for functions with an order that the Luau compiler never writes, for example because an obfuscator moved the instructions. It removes branches that can never run and sorts the rest. Normal functions are not touched. Such files usually need `--no-strict-checks`, because Astra refuses them otherwise.
-2. **`Analysis/ControlFlowSimplifier.cpp`** only runs with the `SimplifyControlFlow` option. It follows known values (`KnownValues.cpp`) to remove branches that can never run, and `FlattenedLoops.cpp` replaces the jumps through a loop with numbered steps by jumps to the next step.
+1. **`Analysis/CodeLayout.cpp`** looks for functions with an order that the Luau compiler never writes, for example because an obfuscator moved the instructions. It removes branches that can never run (`KnownBranches.cpp`), puts equal blocks together (`SameBlocks.cpp`), and sorts the rest. Normal functions are not touched. Such files usually need `--no-strict-checks`, because Astra refuses them otherwise.
+2. **`Analysis/ControlFlowSimplifier.cpp`** only runs with the `SimplifyControlFlow` option. It follows known values (`KnownValues.cpp`) to remove branches that can never run, and removes values that nothing reads (`UnreadValues.cpp`). `FlattenedLoops.cpp` replaces the jumps through a loop with numbered steps by jumps to the next step.
 3. **`Reconstruction/RegionBuilder.cpp`** reads the instructions from top to bottom. This works for everything that the compiler writes, and gives the nicest source.
-4. **`Reconstruction/GraphBuilder.cpp`** only runs when step 3 gives up. It ignores the order of the instructions and only looks at which block can run after which. Where a jump does not fit, it adds a variable such as `ShouldSkip` or `ShouldContinue`. A loop that can be entered in several places gets a variable called `NextStep`.
+4. **`Reconstruction/GraphBuilder.cpp`** only runs when step 3 gives up. It ignores the order of the instructions and only looks at which block can run after which. Where a jump does not fit, it adds a variable such as `ShouldSkip` or `ShouldContinue`. A loop that can be entered in several places gets a variable called `NextStep`. A `for` loop that other code jumps into becomes a `while` loop, which first runs an empty `for` with the same values so that wrong values still raise the same errors.
+
+A jump that never happens can still mislead these steps, so a loop only ends where code that runs says so. In functions with an unusual order, Astra also uses what a test tells about a value: after `if not A then return end`, a second test of `A` has only one answer. Normal functions keep such tests, because a person wrote them.
 
 If all of them give up, the result is an error, or a state machine with the `AllowFallback` option.
 
@@ -90,7 +92,7 @@ The line numbers of the copies help: the compiler keeps the ones of the original
 | fix one kind of instruction | `Reconstruction/InstructionTranslator.cpp` |
 | fix an `if` or a loop with the wrong shape | `Reconstruction/RegionBuilder.cpp`, `Reconstruction/ConditionBuilder.cpp` |
 | fix a function with unusual jumps | `Analysis/CodeLayout.cpp`, `Reconstruction/GraphBuilder.cpp` |
-| fix dead code or a flattened loop | `Analysis/ControlFlowSimplifier.cpp`, `Analysis/FlattenedLoops.cpp`, `Cleanup/UnusedCode.cpp` |
+| fix dead code or a flattened loop | `Analysis/ControlFlowSimplifier.cpp`, `Analysis/KnownValues.cpp`, `Analysis/UnreadValues.cpp`, `Analysis/FlattenedLoops.cpp`, `Cleanup/UnusedCode.cpp` |
 | fix a call or a loop that the compiler copied | `Optimizations/FunctionMatcher.cpp`, `Optimizations/UnrolledLoops.cpp` |
 | fix an `and`, an `or`, or an `if` expression | `Reconstruction/ValueBuilder.cpp`, `Reconstruction/DecisionGraph.cpp` |
 | fix a `class` or its members | `Reconstruction/ClassTranslator.cpp`; `Reconstruction/ClassMembers.cpp` finds the methods and names private members |

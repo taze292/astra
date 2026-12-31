@@ -33,35 +33,10 @@ const char *const Usage = "Usage: AstraScramble [options] [SCRIPT.luau]...\n"
                           "  --out FOLDER        save the smallest sample of every problem\n"
                           "  --only NUMBER       show everything about one sample\n";
 
-struct Kind
-{
-    std::string Name;
-    ScrambleSettings Settings;
-};
-
-std::vector<Kind> MakeKinds()
-{
-    std::vector<Kind> Kinds(10);
-    Kinds[0] = {"moved", {.MoveBlocks = true, .ExtraJumps = 30, .SplitBlocks = 15, .InvertedTests = 50}};
-    Kinds[1] = {"entries", {.MoveBlocks = false, .CopiedBlocks = 25}};
-    Kinds[2] = {"loops", {.MoveBlocks = true, .SplitBlocks = 10, .CopiedBlocks = 20, .CopiedLoopTests = 30}};
-    Kinds[3] = {"dead", {.MoveBlocks = false, .DeadJumps = 30}};
-    Kinds[4] = {"unreachable", {.MoveBlocks = false, .DeadJumps = 25, .SplitBlocks = 10, .UnreachableBlocks = 90}};
-    Kinds[5] = {"repeated", {.MoveBlocks = false, .RepeatedTests = 60}};
-    Kinds[6] = {"unused", {.MoveBlocks = false, .UnusedValues = 40}};
-    Kinds[7] = {"light", {.MoveBlocks = true, .ExtraJumps = 10, .DeadJumps = 8, .SplitBlocks = 5, .UnreachableBlocks = 50}};
-    Kinds[8] = {"everything",
-                {.MoveBlocks = true, .ExtraJumps = 20, .DeadJumps = 20, .SplitBlocks = 15, .InvertedTests = 50,
-                 .UnreachableBlocks = 60, .RepeatedTests = 20, .CopiedBlocks = 12, .CopiedLoopTests = 10,
-                 .UnusedValues = 10}};
-    Kinds[9] = {"plain", {}};
-    return Kinds;
-}
-
 struct Arguments
 {
     std::vector<std::string> Scripts;
-    std::vector<Kind> Kinds = MakeKinds();
+    std::vector<ScrambleKind> Kinds = MakeScrambleKinds();
     std::filesystem::path OutputFolder;
     unsigned Samples = 20000;
     unsigned Seed = 1;
@@ -85,7 +60,10 @@ Arguments ReadArguments(int Count, char **Values)
         if (++Index == Count)
             throw std::runtime_error(Name + " needs a value");
         const std::string Value = Values[Index];
-        auto Number = [&]() { return ParseNumber(Value, 0, 999999999); };
+        auto Number = [&]()
+        {
+            return ParseNumber(Value, 0, 999999999);
+        };
         if (Name == "--samples")
             Parsed.Samples = Number();
         else if (Name == "--seed")
@@ -101,7 +79,7 @@ Arguments ReadArguments(int Count, char **Values)
         else if (Name == "--out")
             Parsed.OutputFolder = Value;
         else if (Name == "--kind")
-            std::erase_if(Parsed.Kinds, [&](const Kind &Current) { return Current.Name != Value; });
+            std::erase_if(Parsed.Kinds, [&](const ScrambleKind &Current) { return Current.Name != Value; });
         else
             throw std::runtime_error("Unknown option " + Name);
     }
@@ -202,26 +180,6 @@ std::string WithoutNumbers(const std::string &Text)
     return Result.substr(0, 150);
 }
 
-bool HasAddedNumber(const std::string &Source, unsigned First)
-{
-    for (std::size_t Start = 0; Start < Source.size(); ++Start)
-    {
-        if (Source[Start] < '0' || Source[Start] > '9')
-            continue;
-        std::size_t End = Start;
-        while (End < Source.size() && Source[End] >= '0' && Source[End] <= '9')
-            ++End;
-        if (End - Start == 5)
-        {
-            const unsigned Number = unsigned(std::stoul(Source.substr(Start, 5)));
-            if (Number >= First && Number < First + AddedNumbers::Count + 101)
-                return true;
-        }
-        Start = End;
-    }
-    return false;
-}
-
 std::string DecompileWith(const std::string &Bytecode, const Mode &Used)
 {
     Options Settings;
@@ -286,7 +244,8 @@ Sample TrySample(SlowSampleWatcher &Watcher, const Arguments &Parsed, unsigned N
     Script.Statements = Parsed.Size / 3 + Round % (Parsed.Size + 1);
     Script.UsesFunctions = Round % 3 != 0;
     Script.UsesObjects = Round % 2 != 0;
-    Current.Script = Parsed.Scripts.empty() ? MakeRandomScript(Round, Script) : Parsed.Scripts[Round % Parsed.Scripts.size()];
+    Current.Script =
+        Parsed.Scripts.empty() ? MakeRandomScript(Round, Script) : Parsed.Scripts[Round % Parsed.Scripts.size()];
     Watcher.Start(Number, "running the original");
     try
     {
@@ -388,7 +347,8 @@ int Run(const Arguments &Parsed)
                   });
 
     for (const auto &[Name, Total] : Totals)
-        std::cout << Name << ": " << Total.WithProblems << " of " << Total.Samples << " samples have a problem, output is "
+        std::cout << Name << ": " << Total.WithProblems << " of " << Total.Samples
+                  << " samples have a problem, output is "
                   << double(Total.OutputBytes * 100 / std::max<std::size_t>(1, Total.PlainBytes)) / 100
                   << " times as long as without scrambling\n";
     std::cout << "Decompiling took " << unsigned(Milliseconds) << " ms\n\n";

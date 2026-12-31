@@ -20,6 +20,7 @@ void TestBridgeScript();
 void TestRegressions();
 void TestScrambledCode();
 void TestRandomGraphs();
+void TestRearrangedCode();
 void TestSimplifiedCode();
 void TestVariables();
 

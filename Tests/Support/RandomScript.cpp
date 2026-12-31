@@ -121,7 +121,10 @@ private:
         case 2:
             return "Choose(" + std::to_string(++LastNumber) + ")";
         case 3:
-            return Readable() + (Random.Chance(50) ? " == " : " ~= ") + (Random.Chance(40) ? Number() : Random.Chance(70) ? "nil" : "\"text\"");
+            return Readable() + (Random.Chance(50) ? " == " : " ~= ") +
+                   (Random.Chance(40)   ? Number()
+                    : Random.Chance(70) ? "nil"
+                                        : "\"text\"");
         case 4:
             return Readable();
         case 5:
@@ -209,7 +212,8 @@ private:
             return Line("Log(" + Readable() + ")");
         case 7:
             if (!Functions.empty())
-                return Line((Random.Chance(50) ? Pick(Variables) + " = " : "") + Pick(Functions) + "(" + Value(1) + ")");
+                return Line((Random.Chance(50) ? Pick(Variables) + " = " : "") + Pick(Functions) + "(" + Value(1) +
+                            ")");
             return Line("Log(" + Value(1) + ")");
         case 8:
             if (IsInLoop)
@@ -235,8 +239,9 @@ private:
         {
             const std::string Name = NewName("I");
             const std::string Step = Random.Chance(70) ? "" : Random.Chance(50) ? ", 2" : ", -1";
-            const std::string Limits =
-                Random.Chance(80) ? (Step == ", -1" ? "4, 1" : "1, " + std::to_string(1 + Random.Below(4))) : UnusualLimits();
+            const std::string Limits = Random.Chance(80)
+                                           ? (Step == ", -1" ? "4, 1" : "1, " + std::to_string(1 + Random.Below(4)))
+                                           : UnusualLimits();
             Constants.push_back(Name);
             Nest("for " + Name + " = " + Limits + Step + " do", true, "end");
             Constants.pop_back();
@@ -249,8 +254,10 @@ private:
             const std::string Item = NewName("E");
             Constants.push_back(Key);
             Constants.push_back(Item);
-            const std::string Lists[] = {"{ 5, 6, 7 }", "ipairs({ 4, 5 })", "pairs({ 8, 9 })", "Each(3)", "{}", Readable()};
-            Nest("for " + Key + ", " + Item + " in " + Lists[Random.Below(Random.Chance(85) ? 4 : 6)] + " do", true, "end");
+            const std::string Lists[] = {"{ 5, 6, 7 }", "ipairs({ 4, 5 })", "pairs({ 8, 9 })", "Each(3)",
+                                         "{}",          Readable()};
+            Nest("for " + Key + ", " + Item + " in " + Lists[Random.Below(Random.Chance(85) ? 4 : 6)] + " do", true,
+                 "end");
             Constants.pop_back();
             Constants.pop_back();
             return;

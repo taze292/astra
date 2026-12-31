@@ -142,19 +142,18 @@ private:
         {
             return std::ranges::find(Loop.Tails, Index) != Loop.Tails.end();
         };
-        return std::ranges::all_of(Inside,
-                                   [&](unsigned Index)
-                                   {
-                                       if (IsLoopTail(Index))
-                                           return (IsInside[Loop.Body] ||
-                                                   !HasLiveRegister(Loop.Body, Loop.FirstRegister, HiddenOnly)) &&
-                                                  KeepsHiddenRegisters(Loop, Index, Blocks[Index].End - 1);
-                                       for (unsigned Next : {Blocks[Index].Target, Blocks[Index].Next})
-                                           if (Next != None && !IsInside[Next] &&
-                                               HasLiveRegister(Next, Loop.FirstRegister, HiddenRegisters))
-                                               return false;
-                                       return KeepsHiddenRegisters(Loop, Index, Blocks[Index].End);
-                                   });
+        return std::ranges::all_of(
+            Inside,
+            [&](unsigned Index)
+            {
+                if (IsLoopTail(Index))
+                    return (IsInside[Loop.Body] || !HasLiveRegister(Loop.Body, Loop.FirstRegister, HiddenOnly)) &&
+                           KeepsHiddenRegisters(Loop, Index, Blocks[Index].End - 1);
+                for (unsigned Next : {Blocks[Index].Target, Blocks[Index].Next})
+                    if (Next != None && !IsInside[Next] && HasLiveRegister(Next, Loop.FirstRegister, HiddenRegisters))
+                        return false;
+                return KeepsHiddenRegisters(Loop, Index, Blocks[Index].End);
+            });
     }
 
     bool HasLiveRegister(unsigned Index, unsigned First, unsigned Count) const

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace Astra::Tests
 {
@@ -34,6 +35,15 @@ struct ScrambleSettings
     unsigned UnusedValues = 0;
 };
 
+struct ScrambleKind
+{
+    std::string Name;
+    ScrambleSettings Settings;
+};
+
+// Every kind of change on its own, mixtures, and no change at all
+std::vector<ScrambleKind> MakeScrambleKinds();
+
 // Numbers that only added code contains, so finding one in the output means that added code is left
 struct AddedNumbers
 {
@@ -42,6 +52,8 @@ struct AddedNumbers
     static constexpr unsigned UnusedValue = 32100;
     static constexpr unsigned Count = 600;
 };
+
+bool HasAddedNumber(const std::string &Source, unsigned First);
 
 std::string ScrambleBytecode(const std::string &Bytecode, std::uint32_t Seed, const ScrambleSettings &Settings);
 }

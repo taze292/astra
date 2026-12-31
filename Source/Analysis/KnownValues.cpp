@@ -129,8 +129,7 @@ bool IsAlwaysTrue(const Prototype &Proto, const CodeBlock &Block)
 
 KnownValues::KnownValues(const Prototype &Proto, const std::vector<CodeBlock> &Blocks, AnalysisBudget &Budget)
     : Proto(Proto), Blocks(Blocks), Budget(Budget), Registers(Proto.StackSize),
-      RegisterGroups((Registers + GroupSize - 1) / GroupSize),
-      TracksTests(Proto.HasUnusualLayout)
+      RegisterGroups((Registers + GroupSize - 1) / GroupSize), TracksTests(Proto.HasUnusualLayout)
 {
     for (const auto &Instr : Proto.Instructions)
         for (const auto &Taken : Instr.Captures)
@@ -174,8 +173,9 @@ void KnownValues::Run(unsigned Block, ValueList &Values) const
 
 KnownValue KnownValues::Keep(const KnownValue &Value) const
 {
-    const bool IsHint = Value.Kind == Content::Truthy || Value.Kind == Content::Falsy || Value.Kind == Content::Function ||
-                        Value.Kind == Content::Table || Value.Kind >= Content::NotNil;
+    const bool IsHint = Value.Kind == Content::Truthy || Value.Kind == Content::Falsy ||
+                        Value.Kind == Content::Function || Value.Kind == Content::Table ||
+                        Value.Kind >= Content::NotNil;
     return IsHint && !TracksTests ? KnownValue{Content::Unknown} : Value;
 }
 

@@ -9,8 +9,8 @@ namespace Astra
 GraphLoops::GraphLoops(const JumpGraph &Graph, AnalysisBudget &Budget)
     : Edges(Graph.FindEdges()), Sources(ReverseEdges(Edges)), Order(Edges.size(), None),
       Dominators(FindDominators(Edges, Sources, 0, Budget)), Children(Edges.size()), HeaderOf(Edges.size(), None),
-      Graph(Graph), Budget(Budget), LoopOf(Edges.size(), None), ForwardSources(Edges.size()), IsMoved(Edges.size()), MovedAfter(Edges.size(), None),
-      Enter(Edges.size()), Leave(Edges.size())
+      Graph(Graph), Budget(Budget), LoopOf(Edges.size(), None), ForwardSources(Edges.size()), IsMoved(Edges.size()),
+      MovedAfter(Edges.size(), None), Enter(Edges.size()), Leave(Edges.size())
 {
     unsigned Position = 0;
     for (unsigned Block : ReversePostorder(Edges, 0, Budget))
