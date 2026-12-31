@@ -67,9 +67,11 @@ private:
         do
         {
             std::size_t End = std::min(Text.find('\n', Start), Text.size());
-            std::string Line = Text.substr(Start, End - Start);
-            if (Line.find_first_not_of(" \t\r") != std::string::npos)
-                Output += LineStart + Line;
+            if (Text.find_first_not_of(" \t\r", Start) < End)
+            {
+                Output += LineStart;
+                Output.append(Text, Start, End - Start);
+            }
             Output += '\n';
             Start = End + 1;
         } while (Start < Text.size());
