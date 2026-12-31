@@ -31,6 +31,23 @@ struct Helper
     bool IsSilent = false;
 };
 
+struct HelperGroup
+{
+    std::vector<Helper> Helpers;
+    std::unordered_map<std::size_t, std::vector<unsigned>> ByFirstOperation;
+    std::vector<unsigned> Silent;
+
+    void Add(Helper Added)
+    {
+        const auto Index = unsigned(Helpers.size());
+        if (Added.IsSilent)
+            Silent.push_back(Index);
+        for (const auto Key : Added.FirstOperations)
+            ByFirstOperation[Key].push_back(Index);
+        Helpers.push_back(std::move(Added));
+    }
+};
+
 struct PossibleStarts
 {
     std::unordered_map<std::size_t, std::vector<unsigned>> Nodes;
@@ -71,7 +88,7 @@ public:
             Shared.push_back(SharedRegisters(Proto));
         for (unsigned Prototype = 0; Prototype < Parsed.Prototypes.size(); ++Prototype)
             if (CanBeInlined(Prototype))
-                Helpers[Sites.SiteOf(Prototype).Creator].push_back(DescribeHelper(Prototype));
+                Groups[Sites.SiteOf(Prototype).Creator].Add(DescribeHelper(Prototype));
     }
 
     const ClosureSites &GetSites() const
@@ -83,19 +100,19 @@ public:
     {
         std::vector<FoundCall> Calls;
         const auto &Proto = Parsed.Prototypes[Caller];
-        std::vector<const Helper *> Usable;
+        std::vector<const HelperGroup *> Usable;
         for (unsigned Ancestor : Sites.AncestorsOf(Caller))
-            if (auto Found = Helpers.find(Ancestor); Found != Helpers.end())
-                for (const auto &Candidate : Found->second)
-                    if (Candidate.Prototype != Caller)
-                        Usable.push_back(&Candidate);
+            if (auto Found = Groups.find(Ancestor); Found != Groups.end())
+                Usable.push_back(&Found->second);
         if (Usable.empty() || Proto.StackSize > MaxRegisters)
             return Calls;
 
         const auto Starts = FindStarts(Proto);
-        for (const auto *Candidate : Usable)
-            if (HasSharedLine(*Candidate, Starts.Lines))
-                FindCallsTo(*Candidate, Caller, Starts, Calls);
+        for (const auto *Group : Usable)
+            for (unsigned Index : FindCandidates(*Group, Starts))
+                if (const auto &Candidate = Group->Helpers[Index];
+                    Candidate.Prototype != Caller && HasSharedLine(Candidate, Starts.Lines))
+                    FindCallsTo(Candidate, Caller, Starts, Calls);
         return WithoutOverlap(std::move(Calls));
     }
 
@@ -107,7 +124,7 @@ private:
     ClosureSites Sites;
     std::vector<RegisterSet> Shared;
     ConstantNumbers Constants;
-    std::map<unsigned, std::vector<Helper>> Helpers;
+    std::map<unsigned, HelperGroup> Groups;
 
     const ControlFlow &FlowOf(unsigned Prototype)
     {
@@ -192,6 +209,18 @@ private:
         }
         Starts.Lines = {Proto.Lines.begin(), Proto.Lines.end()};
         return Starts;
+    }
+
+    static std::vector<unsigned> FindCandidates(const HelperGroup &Group, const PossibleStarts &Starts)
+    {
+        std::vector<unsigned> Candidates = Group.Silent;
+        for (const auto &[Key, Nodes] : Starts.Nodes)
+            if (auto Found = Group.ByFirstOperation.find(Key); Found != Group.ByFirstOperation.end())
+                Candidates.insert(Candidates.end(), Found->second.begin(), Found->second.end());
+        std::ranges::sort(Candidates);
+        const auto Repeated = std::ranges::unique(Candidates);
+        Candidates.erase(Repeated.begin(), Repeated.end());
+        return Candidates;
     }
 
     // Lines
